@@ -138,6 +138,12 @@ const ODORANT_RECEPTOR_FAMILIES_DYNAMIC = extractUniqueCategories("odorant", "Re
 
 // Fixed palettes (curated)
 const MODALITY_COLORS_FIXED = {
+  // ClassificationV2 modality categories (Polysaccharide takes the retired Ion receptors colour)
+  "Small molecule": "#1f78b4",
+  "Polypeptide": "#2CA02C",
+  "Polysaccharide": "#D62728",
+  "Orphan": "#a0b8ba",
+  // legacy labels (old Classification.xlsx)
   "Small molecule receptors": "#1f78b4",
   "Polypeptide receptors": "#2CA02C",
   "Peptide receptors": "#2CA02C",
@@ -211,7 +217,7 @@ const coloringSchemesOdorant = {
 function getLastLegendLabelForColorBy(colorBy) {
   const cb = normKey(colorBy);
   if (cb === "Class") return "U";
-  if (cb === "Modality" || cb === "Chemotype") return "Orphan receptors";
+  if (cb === "Modality" || cb === "Chemotype") return "Orphan";  // ClassificationV2 label (was "Orphan receptors")
   if (cb === "Sense") return "Unknown";
   return null;
 }

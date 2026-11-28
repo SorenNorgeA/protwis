@@ -287,7 +287,9 @@ class PhysiologicalLigandsSerializer(DataTablesSerializerMixin, serializers.Seri
     gtp_ligand = serializers.SerializerMethodField()
     gtp_classification = serializers.ReadOnlyField(read_only=True)
     potency_ranking = serializers.ReadOnlyField(read_only=True)
-    ligand_type = serializers.ReadOnlyField(read_only=True)
+    # Ligand classification in the receptor vocabulary: modality = high level, chemotype = low level ("Classification")
+    modality = serializers.ReadOnlyField(read_only=True)
+    chemotype = serializers.ReadOnlyField(read_only=True)
     smiles = serializers.ReadOnlyField(read_only=True)
     inchikey = serializers.ReadOnlyField(read_only=True)
 

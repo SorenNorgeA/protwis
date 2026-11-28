@@ -1433,7 +1433,11 @@ var MANUAL_RADIUS_SCALE = {
     "Class:T2": 0.35,
     "Class:V1": 0.5,
 
-    // Modality:
+    // Modality (ClassificationV2 labels; the legacy ones below):
+    "Modality:Orphan": 0.8,
+    "Modality:Polypeptide": 0.9,
+    "Modality:Small molecule": 1.0,
+    "Chemotype:Orphan": 0.8,
     "Modality:Orphan receptors": 0.8,
     "Modality:Peptide receptors": 0.9,
     "Modality:Protein receptors": 0.8,
@@ -1852,7 +1856,7 @@ function renderOrphanLegendPills(svgId, labels, options) {
     svg.attr("height", newH);
     svg.attr("viewBox", "0 0 " + baseW + " " + newH);
 
-    const stroke = custom_get_chemotype_color("Orphan receptors");
+    const stroke = custom_get_chemotype_color("Orphan");  // ClassificationV2 label (was "Orphan receptors")
     const g = svg.append("g")
         .attr("class", "orphan-legend")
         .attr("transform", "translate(0," + (baseH + padTop) + ")");

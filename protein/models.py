@@ -409,15 +409,18 @@ class ProteinFamilyClassification(models.Model):
             parts.append("modality={} ({})".format(self.modality.name, self.modality_order))
         return ", ".join(parts)
 
+    # One row per modality of a receptor, as in ClassificationV2.xlsx: chemotype = the low level ("Modality",
+    # chemotype_order = its rank for the receptor, 1 = primary), modality = the high level ("Modality category",
+    # modality_order = the rank of the category's first modality). The primary row is chemotype_order == 1.
     class Meta:
         db_table = "protein_family_classification"
         constraints = [
             models.CheckConstraint(
-                check=models.Q(chemotype_order__isnull=True) | models.Q(chemotype_order__in=[1, 2]),
+                check=models.Q(chemotype_order__isnull=True) | models.Q(chemotype_order__gte=1),
                 name="pfc_chemotype_order_valid",
             ),
             models.CheckConstraint(
-                check=models.Q(modality_order__isnull=True) | models.Q(modality_order__in=[1, 2]),
+                check=models.Q(modality_order__isnull=True) | models.Q(modality_order__gte=1),
                 name="pfc_modality_order_valid",
             ),
         ]

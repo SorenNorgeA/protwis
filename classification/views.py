@@ -33,16 +33,20 @@ except Exception:
 class ClassificationVisualizationMixin:
     GLOBAL_GROUP_KEY = "global"
     CLASS_GROUP_PREFIX = "class:"
+    # Modality = the high level of ClassificationV2 ("Modality category"); chemotype = the low level
+    # ("Small mol – Lipid", "Peptide", ...). The legacy "... receptors" labels (old Classification.xlsx)
+    # are still mapped onto these groups.
     MODALITY_GROUP_LABELS = [
-        "Ion receptors",
-        "Orphan receptors",
-        "Polypeptide receptors",
-        "Small molecule receptors",
+        "Orphan",
+        "Polypeptide",
+        "Polysaccharide",
+        "Small molecule",
     ]
-    ION_MODALITY_KEYS = {"ion receptors"}
-    ORPHAN_MODALITY_KEYS = {"orphan receptors"}
-    POLYPEPTIDE_MODALITY_KEYS = {"peptide receptors", "protein receptors", "polypeptide receptors"}
-    ORPHAN_MODALITY_GROUP_LABEL = "Orphan receptors"
+    SMALL_MOLECULE_MODALITY_GROUP_LABEL = "Small molecule"
+    ORPHAN_MODALITY_KEYS = {"orphan", "orphan receptors"}
+    POLYPEPTIDE_MODALITY_KEYS = {"polypeptide", "peptide receptors", "protein receptors", "polypeptide receptors"}
+    POLYSACCHARIDE_MODALITY_KEYS = {"polysaccharide", "polysaccharide receptors"}
+    ORPHAN_MODALITY_GROUP_LABEL = "Orphan"
     ORPHAN_SEARCH_SPLIT_LABELS = {"orphan receptors", "orphans receptors"}
     UNCLASSIFIED_BROWSER_LABEL = "Unclassified / Other GPCRs"
     UNCLASSIFIED_CLASS_NAME_CANDIDATES = ("Unclassified", "Classless", "Other GPCRs", "Unclassified / Other GPCRs")
@@ -68,8 +72,11 @@ class ClassificationVisualizationMixin:
         ("U", {"label": "Unclassified", "title": "Unclassified", "slug": "011"}),
     ])
     TREE_DISABLED_CLASS_KEYS = {"U"}
-    # Chemotypes that don't make sense as a standalone Chemotype-tab dataset.
+    # Chemotypes that don't make sense as a standalone Chemotype-tab dataset (legacy label).
     TREE_EXCLUDED_CHEMOTYPES = {"odorant receptors"}
+    # Receptors left out of the chemotype trees by sense: the ~400 olfactory receptors, which in the
+    # ClassificationV2 vocabulary sit in "Small mol – Other" next to the receptors that tree is about.
+    TREE_EXCLUDED_SENSES = {"olfaction"}
     # Editorial exceptions to the generic Class-tab tree shape -- verified against the DB (Class C
     # genuinely has chemotype annotations, so this can't be derived, only curated).
     CLASS_TREE_OVERRIDES = {
@@ -82,7 +89,7 @@ class ClassificationVisualizationMixin:
     # main tree. Orphan-tagged receptors exist in B2/C/Unclassified too, but generalizing the split
     # is a visual redesign (it also requires a tree.js change) -- out of scope here.
     ORPHAN_SPLIT_CLASS_KEYS = {"A"}
-    ORPHAN_CHEMOTYPE_KEYS = {"orphan receptors"}
+    ORPHAN_CHEMOTYPE_KEYS = {"orphan", "orphan receptors"}
 
     @classmethod
     def normalize_visualization_class_key(cls, raw_value):
@@ -165,14 +172,22 @@ class ClassificationVisualizationMixin:
         }
 
     def _group_modality_label(self, modality):
+        """One of MODALITY_GROUP_LABELS. Small molecule also takes the legacy "Ion receptors" (CaSR, now
+        "Small mol – Monoatomic ion") and anything unknown."""
         key = str(modality or "").strip().lower()
-        if key in self.ION_MODALITY_KEYS:
-            return "Ion receptors"
         if key in self.ORPHAN_MODALITY_KEYS:
-            return "Orphan receptors"
+            return self.ORPHAN_MODALITY_GROUP_LABEL
         if key in self.POLYPEPTIDE_MODALITY_KEYS:
-            return "Polypeptide receptors"
-        return "Small molecule receptors"
+            return "Polypeptide"
+        if key in self.POLYSACCHARIDE_MODALITY_KEYS:
+            return "Polysaccharide"
+        return self.SMALL_MOLECULE_MODALITY_GROUP_LABEL
+
+    def _excluded_from_chemotype_tree(self, row):
+        """Classification rows left out of the chemotype trees: an excluded chemotype or sense (olfactory)."""
+        chemotype = (row.get("chemotype") or "").strip().lower()
+        sense = (row.get("sense") or "").strip().lower()
+        return chemotype in self.TREE_EXCLUDED_CHEMOTYPES or sense in self.TREE_EXCLUDED_SENSES
 
     @classmethod
     def _class_title_to_key_map(cls):
@@ -370,7 +385,7 @@ class ClassificationVisualizationMixin:
             for chemotype in sorted(class_bucket["chemotypes"].keys(), key=self._natural_sort_key):
                 families = []
                 chemotype_node = class_bucket["chemotypes"][chemotype]
-                modality_group = chemotype_node.get("modality_group") or "Small molecule receptors"
+                modality_group = chemotype_node.get("modality_group") or self.SMALL_MOLECULE_MODALITY_GROUP_LABEL
                 modality_theme = slugify(modality_group)
                 for family_name in sorted(chemotype_node["families"].keys(), key=self._natural_sort_key):
                     family_storage_key = chemotype_node["families"].get(family_name)
@@ -634,7 +649,7 @@ class ClassificationVisualizationMixin:
                 normalized_selection = grouped_modality
             else:
                 chemotype = (row["chemotype"] or "").strip()
-                if not chemotype or chemotype.lower() in self.TREE_EXCLUDED_CHEMOTYPES:
+                if not chemotype or self._excluded_from_chemotype_tree(row):
                     continue
                 if chemotype.lower() != requested_key:
                     continue
@@ -801,7 +816,7 @@ class ClassificationVisualizationsLanding(ClassificationVisualizationMixin, Temp
             modality = row["modality"] or "Other / unknown"
             if not chemotype:
                 continue
-            if chemotype.strip().lower() in self.TREE_EXCLUDED_CHEMOTYPES:
+            if self._excluded_from_chemotype_tree(row):
                 continue
             if chemotype not in chemotype_to_modality:
                 chemotype_to_modality[chemotype] = modality
@@ -1262,7 +1277,7 @@ class Classification_tree(ClassificationVisualizationMixin):
         by_chem = {}
         for row in rows:
             chem = (row["chemotype"] or "").strip()
-            if not chem or chem.lower() in self.TREE_EXCLUDED_CHEMOTYPES:
+            if not chem or self._excluded_from_chemotype_tree(row):
                 continue
             by_chem.setdefault(chem, []).append(row)
 
@@ -1330,8 +1345,8 @@ class Classification_tree(ClassificationVisualizationMixin):
             chemotype = (row["chemotype"] or "").strip() or classification_db.D3_EMPTY_LABEL
             entry["tags"].add((self._group_modality_label(row["modality"]), chemotype))
 
-        # The two single-chemotype modalities go last (Ion, then Orphan); the rest keep their order.
-        last = ["Ion receptors", "Orphan receptors"]
+        # The single-chemotype Orphan modality goes last; the rest keep their order.
+        last = [self.ORPHAN_MODALITY_GROUP_LABEL]
         modality_order = [label for label in self.MODALITY_GROUP_LABELS if label not in last] + last
         nested = OrderedDict((label, {}) for label in modality_order)
         for entry in families.values():
@@ -3423,15 +3438,16 @@ class StructureSim(ClassificationVisualizationMixin, TemplateView):
         """
         Map ProteinFamily.id -> {'Chemotype','Modality','Sense'} using ProteinFamilyClassification.
         Delegates to the shared classification_db loader (also used by Classification_tree) so
-        there is one reader of ProteinFamilyClassification, not two that can drift. A family can
-        carry up to 2 rows (order 1/2); this collapses to the order-1 row since StructureSim only
-        needs one chemotype/modality per family, falling back to whichever row is present.
+        there is one reader of ProteinFamilyClassification, not two that can drift. A family
+        carries one row per modality; this collapses to the primary row (chemotype order 1) since
+        StructureSim only needs one chemotype/modality per family, falling back to whichever row
+        is present.
         """
         full = classification_db.get_pf_classification_map()
         mapping = {}
         for family_id, records in full.items():
             primary = next(
-                (r for r in records if r.get('chemotype_order') == 1 or r.get('modality_order') == 1),
+                (r for r in records if classification_db.is_primary_classification_row(r)),
                 records[0],
             )
             mapping[family_id] = {

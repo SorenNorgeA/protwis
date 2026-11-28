@@ -58,10 +58,25 @@
     "Retinal receptors": "#FFBB78",
     "Steroid receptors": "#E377C2",
     "Tastant receptors": "#F7B6D2",
+    // ClassificationV2 chemotypes that are a rename of one above keep its colour. New groupings
+    // ("Small mol – Other", "Polysaccharide") use the fallback palette until the colour scheme is redone.
+    "Orphan": "#a0b8ba",
+    "Peptide": "#2CA02C",
+    "Protein": "#FF7F0E",
+    "Small mol – Amino acid": "#98DF8A",
+    "Small mol – Lipid": "#9467BD",
+    "Small mol – Monoamine": "#FF6B6B",
+    "Small mol – Monoatomic ion": "#D62728",
   };
 
   // Grouped-modality colors (the four MODALITY_GROUP_LABELS in classification/views.py).
   const MODALITY_COLORS = {
+    // ClassificationV2 modality categories (Polysaccharide takes the retired Ion receptors colour)
+    "Small molecule": "#1f78b4",
+    "Polypeptide": "#2CA02C",
+    "Polysaccharide": "#D62728",
+    "Orphan": "#a0b8ba",
+    // legacy labels (old Classification.xlsx)
     "Small molecule receptors": "#1f78b4",
     "Polypeptide receptors": "#2CA02C",
     "Ion receptors": "#D62728",

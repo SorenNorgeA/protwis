@@ -23,6 +23,7 @@ from structure.models import StructureType
 #########################
 
 EXPERIMENTAL_STRUCTURE_TYPES = ['x-ray-diffraction', 'electron-crystallography', 'electron-microscopy']
+UNCLASSIFIED_LIGAND = 'Not classified'    # ligands missing from the ligand classification file
 
 # ── subquery: array of `field` over the structures, ordered by PDB code so that arrays of different fields line up ──
 def _structure_array(structures, field, base_field=None):
@@ -193,7 +194,8 @@ def PhysiologicalLigandsTableRows():
         "gene_name",
         "gene_entrez_id",
         "ligand__name",
-        "ligand__ligand_type__name",
+        "ligand__classification__modality__name",
+        "ligand__classification__chemotype__name",
         "ligand__smiles",
         "ligand__inchikey",
         "ligand__sequence",
@@ -233,7 +235,6 @@ def PhysiologicalLigandsTableRows():
         exp_pdb_codes, model_pdb_codes, model_structure_type_slugs, model_has_signprot = _split_structures(data, model_structure_types)
         receptor_class = data['receptor__family__parent__parent__parent__name']
         protein_name = data['receptor__name'].replace(" receptor", "").replace("-adrenoceptor", "")
-        ligand_type = data['ligand__ligand_type__name']
 
         rows.append({
             ## Receptor
@@ -253,7 +254,10 @@ def PhysiologicalLigandsTableRows():
             'gtp_ligand_index': data['gtp_ligand_index'],
             'gtp_classification': data['endogenous_status'].title() if data['endogenous_status'] else None,
             'potency_ranking': int(data['potency_ranking']) if data['potency_ranking'] is not None else None,
-            'ligand_type': ligand_type.replace('-', ' ').capitalize() if ligand_type else None,
+            # Receptor-vocabulary classification of the ligand (ligand.LigandClassification); never null, the
+            # structure popover reads the chemotype ("Peptide" draws a peptide)
+            'modality': data['ligand__classification__modality__name'] or UNCLASSIFIED_LIGAND,
+            'chemotype': data['ligand__classification__chemotype__name'] or UNCLASSIFIED_LIGAND,
             'smiles': data['ligand__smiles'] or None,
             'inchikey': data['ligand__inchikey'] or None,
             'sequence': data['ligand__sequence'] or None,

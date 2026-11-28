@@ -115,11 +115,12 @@ def _pharm_modality_by_pair(ligand_ids, canonical_entry_names):
 
 
 def _primary_classification(family_ids, kind):
-    """Primary (order=1) ProteinFamilyClassification `kind` ('modality' or 'chemotype') name per protein family."""
+    """`kind` ('modality' or 'chemotype') name of the primary ProteinFamilyClassification row (chemotype order 1)
+    per protein family. Not modality_order 1: several rows of a family can share the category order."""
     return {
         r.protein_family_id: getattr(r, kind).name
         for r in ProteinFamilyClassification.objects.filter(
-            protein_family_id__in=family_ids, **{f'{kind}_order': 1, f'{kind}__isnull': False}
+            protein_family_id__in=family_ids, chemotype_order=1, **{f'{kind}__isnull': False}
         ).select_related(kind)
     }
 

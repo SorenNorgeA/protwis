@@ -16,6 +16,20 @@ from protein.models import (
     ProteinFamilyClassificationSense,
 )
 
+# Spreadsheet header of each stored field (see Command.column_layout)
+COLUMNS_V2 = {
+    "chemotype": "Modality",
+    "chemotype_order": "Modality order",
+    "modality": "Modality category",
+    "modality_order": "Modality category order",
+}
+COLUMNS_V1 = {
+    "chemotype": "Chemotype",
+    "chemotype_order": "Chemotype order",
+    "modality": "Modality",
+    "modality_order": "Modality order",
+}
+
 
 class Command(BaseCommand):
     help = "Import GPCR family classification annotations from Excel."
@@ -31,7 +45,8 @@ class Command(BaseCommand):
             "--filename",
             action="store",
             dest="filename",
-            help="Path to Classification.xlsx",
+            help="Path to the classification workbook (default: protein_data/ClassificationV2.xlsx; the old "
+                 "Classification.xlsx layout is read too)",
         )
         parser.add_argument(
             "-s",
@@ -51,7 +66,9 @@ class Command(BaseCommand):
             raise CommandError("Worksheet not found: {}".format(sheet_name))
 
         rows = data[sheet_name]
-        self.stdout.write("Using file: {} (sheet: {})".format(filename, sheet_name))
+        self.columns = self.column_layout(rows)
+        self.stdout.write("Using file: {} (sheet: {}, {} layout)".format(
+            filename, sheet_name, self.columns["layout"]))
 
         family_data, stats, seen_family_ids = self.aggregate_rows(rows)
         self.apply_updates(family_data, stats)
@@ -66,7 +83,16 @@ class Command(BaseCommand):
         self.stdout.write("Warnings: {}".format(stats["warnings"]))
 
     def default_filename(self):
-        return settings.DATA_DIR + "/protein_data/Classification.xlsx"
+        return settings.DATA_DIR + "/protein_data/ClassificationV2.xlsx"
+
+    @staticmethod
+    def column_layout(rows):
+        """Spreadsheet column per stored field. ClassificationV2 names the low level "Modality" and the high level
+        "Modality category"; the old Classification.xlsx named them "Chemotype" and "Modality". In the database
+        the low level is the chemotype and the high level the modality."""
+        if rows and "Modality category" in rows[0]:
+            return dict(COLUMNS_V2, layout="ClassificationV2")
+        return dict(COLUMNS_V1, layout="Classification (v1)")
 
     def aggregate_rows(self, rows):
         family_data = {}
@@ -112,81 +138,37 @@ class Command(BaseCommand):
                 family_data[family.id] = {
                     "family": family,
                     "senses": set(),
-                    "chemotypes": {},
-                    "modalities": {},
-                    "order2_pairs": set(),
-                    "row_keys": set(),
+                    "entries": [],
                 }
 
             sense_value = self.value_from_row(row, ["Sense"])
             if sense_value:
                 family_data[family.id]["senses"].add(sense_value)
 
-            chemotype_value = self.value_from_row(row, ["Chemotype"])
-            chemotype_order = self.value_from_row(row, ["Chemotype order"])
+            # One stored row per spreadsheet row, with the orders as given (1 = primary, any number of orders)
+            chemotype_value = self.value_from_row(row, [self.columns["chemotype"]])
             chemotype_order_num = (
-                self.parse_order(chemotype_order, family, "chemotype", stats)
+                self.parse_order(self.value_from_row(row, [self.columns["chemotype_order"]]), family, "chemotype", stats)
                 if chemotype_value
                 else None
             )
-            self.store_unique_order_value(
-                family_data[family.id]["chemotypes"],
-                chemotype_order_num,
-                chemotype_value,
-                family,
-                "chemotype",
-                stats,
-            )
-
-            modality_value = self.value_from_row(row, ["Modality"])
-            modality_order = self.value_from_row(row, ["Modality order"])
+            modality_value = self.value_from_row(row, [self.columns["modality"]])
             modality_order_num = (
-                self.parse_order(modality_order, family, "modality", stats)
+                self.parse_order(self.value_from_row(row, [self.columns["modality_order"]]), family, "modality", stats)
                 if modality_value
                 else None
             )
-            self.store_unique_order_value(
-                family_data[family.id]["modalities"],
-                modality_order_num,
-                modality_value,
-                family,
-                "modality",
-                stats,
-            )
-            if chemotype_order_num == 2 or modality_order_num == 2:
-                missing_fields = []
-                if chemotype_order_num == 2 and not modality_value:
-                    missing_fields.append("Modality")
-                if modality_order_num == 2 and not chemotype_value:
-                    missing_fields.append("Chemotype")
-                if missing_fields:
-                    stats["warnings"] += 1
-                    self.stdout.write(
-                        "WARNING: Incomplete Order 2 data for Receptor {}. Missing fields: {}. Falling back to Order 1 values.".format(
-                            family.slug, ", ".join(missing_fields)
-                        )
-                    )
-                family_data[family.id]["order2_pairs"].add(
-                    (
-                        chemotype_value if chemotype_order_num == 2 else None,
-                        modality_value if modality_order_num == 2 else None,
-                    )
-                )
+            if not chemotype_value and not modality_value:
+                continue
 
-            row_key = (
-                chemotype_value,
-                chemotype_order_num,
-                modality_value,
-                modality_order_num,
-                sense_value,
-            )
-            if row_key in family_data[family.id]["row_keys"]:
+            entry = (chemotype_value, chemotype_order_num, modality_value, modality_order_num)
+            if entry in family_data[family.id]["entries"]:
                 stats["warnings"] += 1
                 self.stdout.write(
-                    "WARNING: duplicate row for {}: {}.".format(family.slug, row_key)
+                    "WARNING: duplicate row for {}: {}.".format(family.slug, entry)
                 )
             else:
-                family_data[family.id]["row_keys"].add(row_key)
+                family_data[family.id]["entries"].append(entry)
 
         return family_data, stats, seen_family_ids
 
@@ -209,53 +191,30 @@ class Command(BaseCommand):
                         ProteinFamilyClassificationSense, sense_name
                     )
 
-                chemotype_values = self.unique_values(
-                    data["chemotypes"], data["order2_pairs"], index=0
+                entries = sorted(
+                    data["entries"],
+                    key=lambda entry: (entry[1] is None, entry[1] or 0, entry[3] is None, entry[3] or 0),
                 )
-                default_chemotype = (
-                    next(iter(chemotype_values)) if len(chemotype_values) == 1 else None
-                )
-                modality_values = self.unique_values(
-                    data["modalities"], data["order2_pairs"], index=1
-                )
-                default_modality = (
-                    next(iter(modality_values)) if len(modality_values) == 1 else None
-                )
+                chemotype_orders = [entry[1] for entry in entries if entry[1] is not None]
+                if entries and 1 not in chemotype_orders:
+                    stats["warnings"] += 1
+                    self.stdout.write(
+                        "WARNING: no order 1 chemotype for {}.".format(family.slug)
+                    )
+                # Later orders may tie (two equal secondary modalities), the primary may not
+                if chemotype_orders.count(1) > 1:
+                    stats["warnings"] += 1
+                    self.stdout.write(
+                        "WARNING: more than one order 1 chemotype for {}.".format(family.slug)
+                    )
 
-                # Replace rows for this family to keep grouped-by-order layout.
+                # Replace the rows of this family
                 ProteinFamilyClassification.objects.filter(
                     protein_family=family
                 ).delete()
 
-                rows_to_create = []
-                order1_chemotype = data["chemotypes"].get(1) or default_chemotype
-                order1_modality = data["modalities"].get(1) or default_modality
-
-                if data["order2_pairs"] and not data["chemotypes"].get(1):
-                    stats["warnings"] += 1
-                    self.stdout.write(
-                        "WARNING: order 2 chemotype without order 1 for {}.".format(
-                            family.slug
-                        )
-                    )
-                if data["order2_pairs"] and not data["modalities"].get(1):
-                    stats["warnings"] += 1
-                    self.stdout.write(
-                        "WARNING: order 2 modality without order 1 for {}.".format(
-                            family.slug
-                        )
-                    )
-                if order1_chemotype or order1_modality:
-                    rows_to_create.append((1, order1_chemotype, order1_modality))
-
-                for chemotype_name, modality_name in sorted(data["order2_pairs"]):
-                    chemotype_name = chemotype_name or default_chemotype
-                    modality_name = modality_name or default_modality
-                    if chemotype_name or modality_name:
-                        rows_to_create.append((2, chemotype_name, modality_name))
-
-                if rows_to_create:
-                    for order_num, chemotype_name, modality_name in rows_to_create:
+                if entries:
+                    for chemotype_name, chemotype_order, modality_name, modality_order in entries:
                         chemotype_obj = (
                             self.get_or_create_vocab(
                                 ProteinFamilyClassificationChemotype, chemotype_name
@@ -274,9 +233,9 @@ class Command(BaseCommand):
                             protein_family=family,
                             sense=sense_obj,
                             chemotype=chemotype_obj,
-                            chemotype_order=order_num if chemotype_obj else None,
+                            chemotype_order=chemotype_order if chemotype_obj else None,
                             modality=modality_obj,
-                            modality_order=order_num if modality_obj else None,
+                            modality_order=modality_order if modality_obj else None,
                         )
                 elif sense_obj:
                     ProteinFamilyClassification.objects.get_or_create(
@@ -311,39 +270,13 @@ class Command(BaseCommand):
                 "WARNING: invalid {} order for {}.".format(label, family.slug)
             )
             return None
-        if order not in (1, 2):
+        if order < 1:
             stats["warnings"] += 1
             self.stdout.write(
                 "WARNING: {} order out of range for {}.".format(label, family.slug)
             )
             return None
         return order
-
-    def store_unique_order_value(
-        self, storage, order, name_value, family, label, stats
-    ):
-        if not name_value or order != 1:
-            return
-        if order in storage and storage[order] != name_value:
-            stats["warnings"] += 1
-            self.stdout.write(
-                "WARNING: conflicting {} order {} for {}. Existing: {}. New: {}.".format(
-                    label, order, family.slug, storage[order], name_value
-                )
-            )
-            return
-        storage[order] = name_value
-
-    def unique_values(self, order1_storage, order2_pairs, index):
-        values = set()
-        for value in order1_storage.values():
-            if value:
-                values.add(value)
-        for pair in order2_pairs:
-            value = pair[index]
-            if value:
-                values.add(value)
-        return values
 
     def resolve_protein(self, gene_name, uniprot_short):
         cache_key = (gene_name or "", uniprot_short or "")

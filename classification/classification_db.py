@@ -18,7 +18,8 @@ try:
 except Exception:
     cache_alignment = cache
 
-CLASSIFICATION_ROWS_CACHE_KEY = "classification:tree_rows:db:v5"
+# v6: ClassificationV2 vocabulary, one row per modality of a receptor (2026-11-28)
+CLASSIFICATION_ROWS_CACHE_KEY = "classification:tree_rows:db:v6"
 CLASSIFICATION_ROWS_CACHE_TIMEOUT = 60 * 60 * 24  # 24h
 
 D3_EMPTY_LABEL = "Other / unknown"
@@ -27,9 +28,9 @@ D3_EMPTY_LABEL = "Other / unknown"
 def get_classification_rows(use_cache=True):
     """
     One dict per (ProteinFamilyClassification row x matching human SWISSPROT protein) --
-    the DB equivalent of one Excel row. A family can carry 2 rows (chemotype/modality
-    order 1 and 2), so a receptor with two tags appears twice, once per tag -- this is what
-    lets it show up correctly under both in the Modality/Chemotype tabs.
+    the DB equivalent of one Excel row. A family carries one row per modality (chemotype
+    order 1, 2, 3, ...), so a receptor with several tags appears once per tag -- this is what
+    lets it show up correctly under each in the Modality/Chemotype tabs.
     """
     cached = cache_alignment.get(CLASSIFICATION_ROWS_CACHE_KEY) if use_cache else None
     if cached is not None:
@@ -122,9 +123,10 @@ def get_primary_classification_rows(use_cache=True):
     """
     Like get_classification_rows(), but collapsed to one row per protein -- for consumers
     (GPCRBrowser, ClassificationWheel) that want exactly one row per receptor rather than one
-    per (protein x tag). A protein whose family carries both a chemotype/modality order-1 and
-    order-2 tag is deduped to its order-1 row (same "primary row" preference already used by
-    StructureSim._get_pf_classification_map_db).
+    per (protein x tag). A protein whose family carries several tags is deduped to its primary
+    row, the one with chemotype_order 1 (same "primary row" rule as
+    StructureSim._get_pf_classification_map_db). Not modality_order: several rows of a receptor
+    share the category order of their category (e.g. CASR's three small-molecule rows are all 1).
     """
     by_protein = OrderedDict()
     for row in get_classification_rows(use_cache=use_cache):
@@ -132,17 +134,20 @@ def get_primary_classification_rows(use_cache=True):
         if existing is None:
             by_protein[row["protein_id"]] = row
             continue
-        is_primary = row["chemotype_order"] == 1 or row["modality_order"] == 1
-        existing_is_primary = existing["chemotype_order"] == 1 or existing["modality_order"] == 1
-        if is_primary and not existing_is_primary:
+        if is_primary_classification_row(row) and not is_primary_classification_row(existing):
             by_protein[row["protein_id"]] = row
     return list(by_protein.values())
+
+
+def is_primary_classification_row(row):
+    """The primary (order-1) classification row of a receptor: its first low-level modality (chemotype)."""
+    return row.get("chemotype_order") == 1
 
 
 def get_pf_classification_map(use_cache=True):
     """
     {protein_family_id: [{'Chemotype', 'Modality', 'Sense', 'chemotype_order', 'modality_order'}, ...]}
-    A list per family (not a single dict) since a family can carry up to 2 rows.
+    A list per family (not a single dict) since a family carries one row per modality.
     """
     rows = get_classification_rows(use_cache=use_cache)
     mapping = {}

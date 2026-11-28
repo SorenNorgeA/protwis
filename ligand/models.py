@@ -387,6 +387,22 @@ class LigandType(models.Model):
         db_table = 'ligand_type'
 
 
+class LigandClassification(models.Model):
+    """Classification of a (physiological) ligand in the receptor vocabulary: chemotype = low level (e.g. the
+    lipid small molecules, "Peptide"), modality = high level (e.g. "Small molecule", "Polypeptide"). Points at the
+    receptor vocabulary rows (ProteinFamilyClassification*), so ligand and receptor labels are the same. Built by
+    build_ligand_classification from gpcrdb_data/ligand_data/Physiological_ligand_classification.xlsx."""
+    ligand = models.OneToOneField(Ligand, related_name='classification', on_delete=models.CASCADE)
+    chemotype = models.ForeignKey('protein.ProteinFamilyClassificationChemotype', on_delete=models.PROTECT)
+    modality = models.ForeignKey('protein.ProteinFamilyClassificationModality', on_delete=models.PROTECT)
+
+    def __str__(self):
+        return '{}: {} / {}'.format(self.ligand_id, self.modality.name, self.chemotype.name)
+
+    class Meta():
+        db_table = 'ligand_classification'
+
+
 class LigandPeptideStructure(models.Model):
     structure = models.ForeignKey(
         'structure.Structure', on_delete=models.CASCADE, null=True)

@@ -76,11 +76,11 @@
   },
   {
     "column_group": "Physiological ligands",
-    "json_id": "ligand_type",
-    "title": "Type",
+    "json_id": "chemotype",
+    "title": "Classification",
     "data_type": "textselect",
     "allow_filter": true,
-    "width": "120px"
+    "width": "160px"
   },
   {
     "column_group": "Physiological ligands",

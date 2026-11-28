@@ -334,7 +334,10 @@ class PhysiologicalLigandsTable(models.Model):
     gtp_ligand_index = models.CharField(max_length=50, null=True)
     gtp_classification = models.CharField(max_length=200, null=True)
     potency_ranking = models.IntegerField(null=True)
-    ligand_type = models.CharField(max_length=100, null=True)
+    # Ligand classification in the receptor vocabulary (ligand.LigandClassification): modality = high level
+    # (e.g. "Small molecule"), chemotype = low level, shown as "Classification" (e.g. "Peptide")
+    modality = models.CharField(max_length=100, null=True)
+    chemotype = models.CharField(max_length=100, null=True)
     smiles = models.TextField(null=True)
     inchikey = models.CharField(max_length=27, null=True)
 
@@ -376,7 +379,8 @@ class PhysiologicalLigandsTable(models.Model):
             models.Index(fields=["ligand_name"], name="plt_ligand_name_idx"),
             models.Index(fields=["gtp_classification"], name="plt_gtp_classification_idx"),
             models.Index(fields=["potency_ranking"], name="plt_potency_ranking_idx"),
-            models.Index(fields=["ligand_type"], name="plt_ligand_type_idx"),
+            models.Index(fields=["modality"], name="plt_modality_idx"),
+            models.Index(fields=["chemotype"], name="plt_chemotype_idx"),
             models.Index(fields=["inchikey"], name="plt_inchikey_idx"),
             models.Index(fields=["pec50_min"], name="plt_pec50_min_idx"),
             models.Index(fields=["pec50_mid"], name="plt_pec50_mid_idx"),
