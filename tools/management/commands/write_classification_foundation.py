@@ -5,10 +5,15 @@
    classify_receptor_modality, the final rule-based decision), without its review columns, and with the curated
    decisions in RECEPTOR_DECISIONS applied on top. Loaded into ProteinFamilyClassification by
    build_classification_annotations ("Modality" = chemotype, "Modality category" = modality).
-2. gpcrdb_data/ligand_data/Physiological_ligand_classification.xlsx: the per-ligand classification of the
-   physiological ligands, keyed by GtP ligand ID (GPCRdb ligand ids change between builds). Taken from the
-   'Ligands' sheet of physiological_ligands_classification_v2.xlsx (export_physiological_ligands_classification).
-   Loaded into LigandClassification by build_ligand_classification.
+2. gpcrdb_data/ligand_data/Physiological_ligand_classification.xlsx:
+   - 'Classification': the per-ligand classification of the physiological ligands, keyed by GtP ligand ID (GPCRdb
+     ligand ids change between builds). Taken from the 'Ligands' sheet of physiological_ligands_classification_v2.xlsx
+     (export_physiological_ligands_classification). Loaded into LigandClassification.
+   - 'Receptor ligands': the curated GtP status of each ligand at each receptor (Principal, Secondary, Proposed
+     principal, ...), from Ligand_classification.xlsx (propose_ligand_classification), and whether GtP states that
+     status outright ("GtP explicit"; not for potency-derived statuses and our proposals). Loaded into
+     PhysiologicalLigandStatus.
+   Both are loaded by build_ligand_classification.
 
 The existing ClassificationV2.xlsx is backed up once (to data/ligand_classification) and then rewritten in place, so
 its styling and Excel table are kept. Re-running gives the same result: only the two inputs above are read.
@@ -18,12 +23,15 @@ its styling and Excel table are kept. Re-running gives the same result: only the
 from django.core.management.base import BaseCommand, CommandError
 
 from build.management.commands.build_ligand_classification import (
-    DEFAULT_FILENAME as LIGAND_CLASSIFICATION_XLSX, COL_GTP_ID, COL_LIGAND, COL_MODALITY, COL_CATEGORY)
-from tools.management.commands.annotate_physiological_ligand_status import DATA_DIR
+    DEFAULT_FILENAME as LIGAND_CLASSIFICATION_XLSX, SHEET as LIGAND_SHEET, COL_GTP_ID, COL_LIGAND, COL_MODALITY,
+    COL_CATEGORY, STATUS_SHEET, COL_UNIPROT, COL_SPECIES, COL_STATUS, COL_EXPLICIT, SPECIES_SUFFIX)
+from tools.management.commands.annotate_physiological_ligand_status import DATA_DIR, SUGGESTED_FILL
 from tools.management.commands.classify_receptor_modality import (
     CLASSIFICATION_XLSX, OUTPUT_V2_XLSX as RECEPTOR_V2_XLSX)
 from tools.management.commands.export_physiological_ligands_classification import (
     OUTPUT_XLSX as LIGAND_EXPORT_XLSX)
+from tools.management.commands.propose_ligand_classification import (
+    OUTPUT_XLSX as LIGAND_STATUS_XLSX, PROPOSAL_FILL)
 
 from collections import Counter, OrderedDict
 from copy import copy
@@ -56,6 +64,9 @@ V2_TABLE = 'Table1'
 BACKUP_XLSX = 'ClassificationV2_before_2026-11-28.xlsx'
 
 LIGAND_HEADERS = [(COL_GTP_ID, 10), (COL_LIGAND, 45), (COL_MODALITY, 28), (COL_CATEGORY, 22)]
+STATUS_HEADERS = [(COL_UNIPROT, 12), (COL_SPECIES, 10), (COL_GTP_ID, 10), (COL_LIGAND, 45), (COL_STATUS, 20),
+                  (COL_EXPLICIT, 12)]
+STATUSES = {'Principal', 'Secondary', 'Proposed principal', 'Proposed secondary', 'Proposed'}
 
 
 class Command(BaseCommand):
@@ -66,6 +77,8 @@ class Command(BaseCommand):
                             help='Rule-based receptor classification (default: %(default)s)')
         parser.add_argument('--ligands', default=os.path.join(DATA_DIR, LIGAND_EXPORT_XLSX),
                             help="Ligand export, its 'Ligands' sheet is used (default: %(default)s)")
+        parser.add_argument('--statuses', default=os.path.join(DATA_DIR, LIGAND_STATUS_XLSX),
+                            help='Curated GtP status per receptor and ligand (default: %(default)s)')
         parser.add_argument('--classification', default=CLASSIFICATION_XLSX,
                             help='Receptor foundation file, rewritten in place (default: %(default)s)')
         parser.add_argument('--ligand-output', default=LIGAND_CLASSIFICATION_XLSX,
@@ -79,16 +92,21 @@ class Command(BaseCommand):
         self.check_receptor_rows(receptor_rows)
         ligand_rows = self.read_ligand_rows(options['ligands'])
         self.check_ligand_rows(ligand_rows, receptor_rows)
+        status_rows = self.read_status_rows(options['statuses'])
+        self.check_status_rows(status_rows, ligand_rows)
 
         if not os.path.exists(options['backup']):
             shutil.copy2(options['classification'], options['backup'])
             self.stdout.write('Backed up %s to %s' % (options['classification'], options['backup']))
         self.write_receptors(options['classification'], receptor_rows)
-        self.write_ligands(options['ligand_output'], ligand_rows)
+        self.write_ligands(options['ligand_output'], ligand_rows, status_rows)
 
         receptors = len({row[C_UNIPROT - 1] for row in receptor_rows})
         self.stdout.write('Wrote %s: %d rows, %d receptors' % (options['classification'], len(receptor_rows), receptors))
-        self.stdout.write('Wrote %s: %d ligands' % (options['ligand_output'], len(ligand_rows)))
+        self.stdout.write('Wrote %s: %d ligands, %d receptor-ligand statuses' % (
+            options['ligand_output'], len(ligand_rows), len(status_rows)))
+        for (status, explicit), count in sorted(Counter((row[4], row[5]) for row in status_rows).items()):
+            self.stdout.write('  %-20s GtP explicit %-3s %d' % (status, explicit, count))
         for (category, modality), count in sorted(Counter(
                 (row[C_CATEGORY - 1], row[C_MODALITY - 1]) for row in receptor_rows
                 if row[C_MODALITY_ORDER - 1] == 1).items()):
@@ -188,6 +206,50 @@ class Command(BaseCommand):
             raise CommandError('Ligand modality/category pairs not used by any receptor: %s' % unknown)
 
     @staticmethod
+    def read_status_rows(path):
+        """[UniProt, Species, GtP ID, Ligand, GtP classification, GtP explicit] per receptor and ligand.
+
+        GtP explicit = the status is what GtP states. Not explicit: statuses filled from a GtP potency statement
+        (annotate_physiological_ligand_status, SUGGESTED_FILL) and our proposals (propose_ligand_classification,
+        PROPOSAL_FILL); the workbook marks them only by the cell's fill."""
+        not_explicit = {fill.fgColor.rgb[-6:].upper() for fill in (SUGGESTED_FILL, PROPOSAL_FILL)}
+        sheet = openpyxl.load_workbook(path, data_only=True)['Physiological ligands']
+        cells = sheet.iter_rows(min_row=2)    # row 1: section titles, row 2: headers
+        headers = [str(cell.value).replace('\n', ' ') if cell.value else cell.value for cell in next(cells)]
+        index = {header: i for i, header in enumerate(headers)}
+        try:
+            columns = [index[name] for name in ('UniProt', 'Species', 'GtP ID', 'Ligand', 'GtP classification')]
+        except KeyError as missing:
+            raise CommandError("%s 'Physiological ligands' sheet has no column %s" % (path, missing))
+        rows = []
+        for row in cells:
+            if not row[columns[0]].value:
+                continue
+            gtp_id = str(row[columns[2]].value).strip()
+            status = row[columns[4]]
+            rgb = status.fill.fgColor.rgb if status.fill and status.fill.fill_type else None
+            fill = rgb[-6:].upper() if isinstance(rgb, str) else None
+            rows.append([row[columns[0]].value, row[columns[1]].value, int(gtp_id) if gtp_id.isdigit() else gtp_id,
+                         row[columns[3]].value, status.value, 'No' if fill in not_explicit else 'Yes'])
+        return sorted(rows, key=lambda row: (str(row[0]), str(row[1]), str(row[3]).lower()))
+
+    @staticmethod
+    def check_status_rows(status_rows, ligand_rows):
+        ligand_ids = {row[0] for row in ligand_rows}
+        problems = []
+        for uniprot, species, gtp_id, ligand, status, _explicit in status_rows:
+            if species not in SPECIES_SUFFIX:
+                problems.append('%s (%s): unknown species' % (uniprot, species))
+            if gtp_id not in ligand_ids:
+                problems.append('%s %s: GtP ID %s has no ligand classification' % (uniprot, ligand, gtp_id))
+            if status not in STATUSES:
+                problems.append('%s %s: unknown status %r' % (uniprot, ligand, status))
+        duplicates = [key for key, count in Counter((row[0], row[1], row[2]) for row in status_rows).items() if count > 1]
+        problems += ['duplicate receptor-ligand pair %s' % (key,) for key in duplicates]
+        if problems:
+            raise CommandError('Status rows:\n  ' + '\n  '.join(problems[:20]))
+
+    @staticmethod
     def write_receptors(path, rows):
         """Rewrite the data rows of the existing workbook, keeping its header, column widths and Excel table."""
         workbook = openpyxl.load_workbook(path)
@@ -210,13 +272,19 @@ class Command(BaseCommand):
             table.autoFilter.ref = table.ref
         workbook.save(path)
 
-    @staticmethod
-    def write_ligands(path, rows):
+    @classmethod
+    def write_ligands(cls, path, ligand_rows, status_rows):
         workbook = openpyxl.Workbook()
-        sheet = workbook.active
-        sheet.title = 'Classification'
-        for col, (title, width) in enumerate(LIGAND_HEADERS, start=1):
-            cell = sheet.cell(1, col, title)
+        cls.write_table_sheet(workbook.active, LIGAND_SHEET, 'LigandClassification', LIGAND_HEADERS, ligand_rows)
+        cls.write_table_sheet(workbook.create_sheet(), STATUS_SHEET, 'ReceptorLigands', STATUS_HEADERS, status_rows)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        workbook.save(path)
+
+    @staticmethod
+    def write_table_sheet(sheet, title, table_name, headers, rows):
+        sheet.title = title
+        for col, (header, width) in enumerate(headers, start=1):
+            cell = sheet.cell(1, col, header)
             cell.font = Font(bold=True)
             cell.alignment = Alignment(wrap_text=True, vertical='top')
             sheet.column_dimensions[openpyxl.utils.get_column_letter(col)].width = width
@@ -224,8 +292,7 @@ class Command(BaseCommand):
             for col, value in enumerate(values, start=1):
                 sheet.cell(row_index, col, value)
         sheet.freeze_panes = 'A2'
-        table = Table(displayName='LigandClassification', ref='A1:D%d' % (len(rows) + 1))
+        table = Table(displayName=table_name, ref='A1:%s%d' % (
+            openpyxl.utils.get_column_letter(len(headers)), len(rows) + 1))
         table.tableStyleInfo = TableStyleInfo(name='TableStyleMedium2', showRowStripes=True)
         sheet.add_table(table)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        workbook.save(path)

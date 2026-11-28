@@ -91,7 +91,7 @@ urlpatterns = [
     path('biasedsubtypes/',views.CachedOTFBiasSubtypeBrowser, name='bias_browser-list'),
     path('pathwaypreference/',views.CachedOTFPathwayPrefBrowser, name='bias_browser-list'),
     path('endogenousbrowser/', cache_page(3600*24*7)(views.endogenous_redirect), name='endogenous_browser'),
-    path('physiological_ligands/', TemplateView.as_view(template_name='endogenous_browser.html'), name='physiological_ligands'),
+    path('physiological_ligands/', views.PhysiologicalLigandsBrowser.as_view(), name='physiological_ligands'),
     path('peptide_analog_bioactivities/', views.PeptideAnalogBioactivities.as_view(), name='peptide_analog_bioactivities'),
     #User selected calculations
     #Biased Family

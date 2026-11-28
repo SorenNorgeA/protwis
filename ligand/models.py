@@ -403,6 +403,25 @@ class LigandClassification(models.Model):
         db_table = 'ligand_classification'
 
 
+class PhysiologicalLigandStatus(models.Model):
+    """Curated GtP status of a physiological ligand at a receptor ("Principal", "Secondary", "Proposed principal",
+    "Proposed secondary", "Proposed"). Curated in data/ligand_classification (Ligand_classification.xlsx), because
+    the GtP build misses most principal statements; built by build_ligand_classification from the "Receptor ligands"
+    sheet of gpcrdb_data/ligand_data/Physiological_ligand_classification.xlsx."""
+    ligand = models.ForeignKey(Ligand, related_name='physiological_statuses', on_delete=models.CASCADE)
+    receptor = models.ForeignKey(Protein, on_delete=models.CASCADE)
+    status = models.CharField(max_length=30)
+    # GtP states this status outright (not derived from GtP potency statements, not one of our proposals)
+    gtp_explicit = models.BooleanField(default=False)
+
+    def __str__(self):
+        return '{} at {}: {}'.format(self.ligand_id, self.receptor_id, self.status)
+
+    class Meta():
+        db_table = 'ligand_physiological_status'
+        unique_together = ('ligand', 'receptor')
+
+
 class LigandPeptideStructure(models.Model):
     structure = models.ForeignKey(
         'structure.Structure', on_delete=models.CASCADE, null=True)

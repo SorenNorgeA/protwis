@@ -7,12 +7,20 @@
   <link rel="stylesheet" href="{% static '/home/css/frameworks/datatables/datatables_bundle-3.1.4_min.css' %}">
   <link rel="stylesheet" href="{% static '/home/css/frameworks/select2/4.1.0/select2.css' %}">
   <link rel="stylesheet" href="{% static 'home/css/tablemanager.css' %}">
+  <link rel="stylesheet" href="{% static 'home/css/classification/tree.css' %}" type="text/css" />
 
 {% endblock %}
 
 {% block content %}
 {% autoescape off %}
 
+<ul class="nav nav-tabs" role="tablist" id="physiological_ligands_tabs">
+    <li role="presentation" class="active"><a href="#physiological-ligands-table" role="tab" data-toggle="tab">Table</a></li>
+    <li role="presentation"><a href="#physiological-ligands-tree" role="tab" data-toggle="tab">Tree</a></li>
+</ul>
+
+<div class="tab-content">
+<div role="tabpanel" class="tab-pane active" id="physiological-ligands-table">
 <div style='overflow-y:hidden;'>
     <div style='font-size: 12px;'>
         <p> Data showed in this table is continously collected from the <a href='https://www.guidetopharmacology.org/' target='_blank'>Guide to Pharmacology</a> database. <a href='https://pubmed.ncbi.nlm.nih.gov/34718737/' target='_blank'>Ref</a></p>
@@ -62,9 +70,78 @@
                     physioLigTable.initialiseDataTable(config.datatableConfiguration); 
                 }
 
-            </script>            
+            </script>
         </table>
     </div>
+</div>
+</div>
+
+<!-- Physiological ligands of the human receptors by classification, drawn by
+     static/home/js/classification/tree.js (bound to the fixed ids below). The subtab pills and buttons
+     only choose which of the prepared plots tree.js shows (see the script at the end). -->
+<div role="tabpanel" class="tab-pane" id="physiological-ligands-tree">
+  {% if tree_error %}
+    <div class="alert alert-danger"><strong>Error:</strong> {{ tree_error }}</div>
+  {% else %}
+    <ul class="nav nav-pills" id="physiological_tree_pills" style="margin: 12px 0;">
+      {% for tree in tree_trees %}
+      <li role="presentation"{% if tree.key == tree_default_tree %} class="active"{% endif %}><a href="#" data-tree="{{ tree.key }}">{{ tree.label }}</a></li>
+      {% endfor %}
+    </ul>
+    <div style='font-size: 12px;'>
+        <p>The physiological ligands of the human receptors by their classification (modality category and modality) and, where chosen, the receptor class.
+           <b>GtP principal</b>: the principal ligands as stated by the Guide to Pharmacology.
+           <b>Curated principal</b>: also the principals derived from GtP's potency statements, as curated for the GPCR classification.
+           <b>All ligands</b>: every physiological ligand, offered for trees of up to {{ tree_max_leaves|default:"200" }} ligands.</p>
+        <p id="physiological_tree_count"></p>
+        {% if tree_unclassified %}<p>Not shown, as they have no classification: {{ tree_unclassified }}.</p>{% endif %}
+    </div>
+    <div class="tree-toolbar" style="margin-bottom: 16px;">
+      <div>
+        <div class="tree-controls-label">Ligands</div>
+        <div class="btn-group" id="physiological_tree_ligand_set_group">
+          {% for ligand_set in tree_ligand_sets %}
+          <button type="button" class="btn btn-sm {% if ligand_set.key == tree_default_ligand_set %}btn-primary active{% else %}btn-default{% endif %}" data-ligand-set="{{ ligand_set.key }}">{{ ligand_set.label }}</button>
+          {% endfor %}
+        </div>
+      </div>
+      <div id="physiological_tree_class_control">
+        <div class="tree-controls-label">&nbsp;</div>
+        <button id="physiological_tree_class_toggle" type="button" class="btn btn-primary btn-sm" aria-pressed="true">
+          Class level
+        </button>
+      </div>
+      <div>
+        <div class="tree-controls-label">&nbsp;</div>
+        <button id="treeLeafColorToggle" type="button" class="btn btn-primary btn-sm" aria-pressed="true">
+          Leaf color
+        </button>
+      </div>
+      <div>
+        <div class="tree-controls-label">&nbsp;</div>
+        <div class="dropdown">
+          <button id="treeDownloadDropdownBtn" class="btn btn-primary btn-sm dropdown-toggle" type="button" data-toggle="dropdown">
+            <span class="glyphicon glyphicon-download"></span> Download <span class="caret"></span>
+          </button>
+          <div class="dropdown-menu">
+            <button id="download_svg_main" type="button" class="btn btn-primary btn-block">SVG</button>
+            <button id="download_png_main" type="button" class="btn btn-primary btn-block">PNG</button>
+          </div>
+        </div>
+      </div>
+      <!-- tree.js renders the plot selected here; the pills and buttons above set it -->
+      <select id="tree_selection" class="form-control input-sm" style="display:none;"></select>
+    </div>
+
+    <div class="plot-container">
+      <div id="tree_plot_title" class="plot-title"></div>
+      <div id="tree_plot_scroll_wrap" class="tree-plot-scroll">
+        <div id="tree_plot_main" class="tree_plot text-center"></div>
+        <div id="tree_plot_secondary" class="tree_plot text-center" style="display:none;"></div>
+      </div>
+    </div>
+  {% endif %}
+</div>
 </div>
 
 <div class="modal" id="references">
@@ -88,7 +165,102 @@
 
   <!-- jQuery + DataTables -->
   
-  <script src="{% static '/home/js/frameworks/datatables/datatables_3.1.4_bundle.js' %}"></script> 
-  <script src="{% static '/home/js/frameworks/select2/4.1.0/select2.min.js' %}"></script> 
+  <script src="{% static '/home/js/frameworks/datatables/datatables_3.1.4_bundle.js' %}"></script>
+  <script src="{% static '/home/js/frameworks/select2/4.1.0/select2.min.js' %}"></script>
+
+  {% if not tree_error %}
+  <!-- Tree tab (d3 v3 + the classification pages' tree renderer); tree.js renders once the tab is shown -->
+  <script src="{% static 'home/js/d3.min.js' %}"></script>
+  <script>
+    window.CLASSIFICATION_TREE_DATA = {
+      treeSets: JSON.parse('{{ tree_sets|default:"{}"|escapejs }}'),
+      leafLabelLookup: JSON.parse('{{ tree_leaf_label_lookup|default:"{}"|escapejs }}'),
+      initialType: "{{ tree_initial_type|default:''|escapejs }}",
+      initialSelection: "{{ tree_initial_selection|default:''|escapejs }}",
+      lockedType: "{{ tree_locked_type|default:''|escapejs }}",
+      lockedSelection: "{{ tree_locked_selection|default:''|escapejs }}"
+    };
+  </script>
+  <script src="{% static 'home/js/classification/core.js' %}"></script>
+  <script src="{% static 'home/js/gpcrome_svg_export.js' %}"></script>
+  <script src="{% static 'home/js/classification/tree.js' %}"></script>
+  <script>
+    // Tree subtabs (pills), ligand set and class level buttons: together they pick one of the prepared plots,
+    // keyed "tree|class or noclass|ligand set", and point tree.js's hidden selection at it.
+    (function () {
+      var controls = JSON.parse('{{ tree_controls|default:"{}"|escapejs }}');
+      if (!controls.trees) return;
+      var trees = {};
+      var state = { tree: controls.defaultTree, ligandSet: controls.defaultLigandSet, withClass: {} };
+      controls.trees.forEach(function (tree) {
+        trees[tree.key] = tree;
+        state.withClass[tree.key] = tree.class_default;
+      });
+
+      function plotKey(tree, withClass, ligandSet) {
+        return tree + '|' + (withClass ? 'class' : 'noclass') + '|' + ligandSet;
+      }
+
+      function update() {
+        var tree = trees[state.tree];
+        var withClass = tree.has_class && state.withClass[tree.key];
+        var counts = controls.counts[plotKey(tree.key, withClass, state.ligandSet)];
+        if (!counts || !counts.drawn) {    // e.g. "All ligands" of a tree too large to draw
+          state.ligandSet = controls.defaultLigandSet;
+          counts = controls.counts[plotKey(tree.key, withClass, state.ligandSet)];
+        }
+
+        $('#physiological_tree_pills li').each(function () {
+          $(this).toggleClass('active', $(this).find('a').attr('data-tree') === tree.key);
+        });
+
+        var tooLarge = '';
+        $('#physiological_tree_ligand_set_group button').each(function () {
+          var ligandSet = this.getAttribute('data-ligand-set');
+          var setCounts = controls.counts[plotKey(tree.key, withClass, ligandSet)];
+          var available = !!(setCounts && setCounts.drawn);
+          var active = ligandSet === state.ligandSet;
+          this.disabled = !available;
+          $(this).toggleClass('btn-primary active', active).toggleClass('btn-default', !active);
+          if (!available && setCounts) {
+            tooLarge = ' ' + $(this).text().trim() + ': ' + setCounts.ligands + ' ligands, too many to draw as a tree here.';
+          }
+        });
+
+        $('#physiological_tree_class_control').toggle(!!tree.has_class);
+        $('#physiological_tree_class_toggle')
+          .toggleClass('btn-primary', !!withClass).toggleClass('btn-danger', !withClass)
+          .attr('aria-pressed', withClass ? 'true' : 'false');
+
+        var setLabel = $('#physiological_tree_ligand_set_group button[data-ligand-set="' + state.ligandSet + '"]').text().trim();
+        $('#physiological_tree_count').text(
+          setLabel + ', ' + tree.label + (withClass ? ' by class' : '') + ': ' + counts.ligands + ' ligands at ' +
+          counts.receptors + ' receptors.' + tooLarge);
+
+        var select = document.getElementById('tree_selection');
+        var key = plotKey(tree.key, withClass, state.ligandSet);
+        if (select && select.value !== key) {
+          select.value = key;
+          select.dispatchEvent(new Event('change'));
+        }
+      }
+
+      $('#physiological_tree_pills').on('click', 'a[data-tree]', function (event) {
+        event.preventDefault();
+        state.tree = this.getAttribute('data-tree');
+        update();
+      });
+      $('#physiological_tree_ligand_set_group').on('click', 'button[data-ligand-set]', function () {
+        state.ligandSet = this.getAttribute('data-ligand-set');
+        update();
+      });
+      $('#physiological_tree_class_toggle').on('click', function () {
+        state.withClass[state.tree] = !state.withClass[state.tree];
+        update();
+      });
+      $(update);
+    })();
+  </script>
+  {% endif %}
 
 {% endblock %}
