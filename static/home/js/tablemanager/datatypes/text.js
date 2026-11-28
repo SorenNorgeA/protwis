@@ -1,208 +1,117 @@
 // This class represents the "text" data type used in the table manager.
-// It provides simple text filtering capabilities, allowing users to filter table data based on text input.
+// It displays text, truncated to the column's max_display_length. Its filter is chosen in the data type factory.
 
 import { DataTypeBase } from "./datatypebase.js";
-
-// Symbol popups close when the user clicks anywhere else. One document listener serves every popup, and popups
-// that have been removed from the page (e.g. a destroyed table) are dropped from the set as they are found.
-const symbolPopups = new Set();
-let outsideClickListenerAdded = false;
+import { htmlToText, truncateHtml, bindTruncationToggles, applyFormatTags } from "./textutils.js";
 
 /**
- * Registers a symbol popup to be closed by the next click anywhere on the document. The document listener is added
- * once, on first use.
- * @param {HTMLElement} popup - The symbol popup element.
- */
-function registerPopupForOutsideClick(popup) {
-    if (!outsideClickListenerAdded) {
-        outsideClickListenerAdded = true;
-        document.addEventListener("click", () => {
-            for (const p of symbolPopups) {
-                if (!p.isConnected) {
-                    symbolPopups.delete(p);
-                } else {
-                    p.classList.remove("tm-open");
-                }
-            }
-        }, true);
-    }
-    symbolPopups.add(popup);
-}
-
-/**
- * Data type for text columns. Displays text, truncated to max_display_length when set, and filters by typed text.
- * Also the base class for the other text-based data types.
+ * Data type for text columns. Displays text, truncated to max_display_length when set. Also the base class for the
+ * other text-based data types.
  * @extends DataTypeBase
  */
 class Text extends DataTypeBase {
 
     /**
-     * Renders text for display. Null values show the nullValuePlaceholder. Text longer than max_display_length is
-     * truncated with an ellipsis, and the full text is kept in the title attribute. Other types return the raw data.
-     * @param {string|null|undefined} data - The cell text.
-     * @param {string} type - The DataTables render type: "display", "filter", "sort" or "type".
-     * @param {*} row - The full row data (unused).
-     * @param {Object} meta - The DataTables cell metadata (unused).
+     * Displays the text's markup, truncated to max_display_length (see renderHtml). Numbers and booleans are shown as
+     * they are.
+     * @param {*} data - The cell text, or a formatted value.
+     * @returns {*} The display markup.
+     */
+    displayValue(data) {
+        return this._isText(data) ? this.renderHtml(data, this.column.max_display_length) : data;
+    }
+
+    /**
+     * The markup displaying a value: its markup (see displayHtml) truncated with an ellipsis if it is longer than
+     * maxDisplayLength, then wrapped by _wrapDisplay. Truncated text is followed by an icon that shows the full text
+     * for a few seconds (the full text is also kept in the title attribute). Used for the cell, and by the list data
+     * types for each item.
+     * @param {*} value - The value: a string, a formatted value, or for subclasses e.g. a link object.
+     * @param {number|undefined} maxDisplayLength - The maximum number of displayed characters, or a falsy value for no limit.
+     * @param {boolean} [expandIcon=true] - Whether truncated text gets its expand icon.
+     * @returns {string} The markup.
+     */
+    renderHtml(value, maxDisplayLength, expandIcon = true) {
+        const html = truncateHtml(this.displayHtml(value), maxDisplayLength, expandIcon, this.column.breakStyle).content;
+        return this._wrapDisplay(value, html);
+    }
+
+    /**
+     * Wraps a value's (possibly truncated) display markup, e.g. in a link. The default returns the markup unchanged.
+     * @param {*} value - The value.
+     * @param {string} html - The display markup.
+     * @returns {string} The wrapped markup.
+     */
+    _wrapDisplay(value, html) {
+        return html;
+    }
+
+    /**
+     * Searches and orders by the normalised plain text (see searchText), so e.g. "PIP₃" and "PIP3" are treated the
+     * same. Numbers and booleans are returned as they are, keeping their type.
+     * @param {*} data - The cell data.
+     * @returns {*} The search value.
+     */
+    searchValue(data) {
+        return this._isText(data) ? this.searchText(data) : data;
+    }
+
+    /**
+     * Whether a cell value is text: a string, or an object such as a formatted value, link or list.
+     * @param {*} data - The cell data.
+     * @returns {boolean} True for text values.
+     */
+    _isText(data) {
+        return typeof data === "string" || (data !== null && typeof data === "object");
+    }
+
+    /**
+     * Hooks up the expand icons of truncated text in the cell.
+     * @param {HTMLElement} cell - The rendered table cell.
+     * @param {*} cellData - The cell data.
+     * @param {*} rowData - The full row data.
+     * @param {number} rowIndex - The index of the row.
+     * @param {number} colIndex - The index of the column.
      * @param {Object} tableManagerReference - The table manager that owns the table.
-     * @returns {string|null|undefined} The rendered value for the render type.
      */
-    dataTableRenderer(data, type, row, meta, tableManagerReference) {
-        if (type === "display" && (data === null || data === undefined)) {
-            return tableManagerReference.nullValuePlaceholder;
-        }
-        if (type === "display" && data) {
-            const truncated_data = this._truncateText(data, this.column.max_display_length);
-            return truncated_data.data;
-        }
-        return data; // Search, order and type return
-    } 
+    eventHookup(cell, cellData, rowData, rowIndex, colIndex, tableManagerReference) {
+        bindTruncationToggles(cell);
+    }
 
-    _truncateText(data, maxDisplayLength) {
-        if (maxDisplayLength && data.length > maxDisplayLength) {
-            let truncatedText = data.substring(0, maxDisplayLength) + "...";
-            const span = document.createElement("span");
-            span.setAttribute("title", data);
-            span.textContent = truncatedText;
-            return { truncated: true, data: span.outerHTML };
-        }        
-        return { truncated: false, data: data };
+    //------------------------------------------------------------------------------//
+    //  Cell value helpers. Subclasses with other data shapes (e.g. links) override  //
+    //  plainText and displayHtml; everything that needs text, search text or       //
+    //  markup goes through these rather than reading the data directly.            //
+    //------------------------------------------------------------------------------//
+
+    /**
+     * The text of a cell value as the user reads it: a formatted value's content, or a string with any markup removed
+     * and entities decoded (e.g. "&alpha;" to "α"). Used for exports, option labels and truncation lengths.
+     * @param {*} v - The cell value: a string, a {content, formatting} object, or another primitive.
+     * @returns {string} The plain text, or an empty string if the value is null or undefined.
+     */
+    plainText(v) {
+        if (v === null || v === undefined) {
+            return "";
+        }
+        if (typeof v === "object") {
+            // Formatted values hold plain text, with the formatting kept separately
+            return v.content === null || v.content === undefined ? "" : String(v.content);
+        }
+        return htmlToText(String(v));
     }
 
     /**
-     * Creates a text input that applies the filter when it loses focus or Enter is pressed. If show_symbol_popup is set,
-     * a button is added beside the input that opens a popup of Greek symbols to insert into it.
-     * @param {Object} tableManagerReference - The table manager that owns the table.
-     * @returns {HTMLDivElement|false} The filter wrapper, or false if the column does not allow filtering.
+     * The markup to display for a cell value, before truncation. Formatted values get their format tags with the text
+     * escaped. Strings are server-built and may hold markup, so they are used as given.
+     * @param {string|{content: string, formatting?: Array}} v - The cell value.
+     * @returns {string} The markup.
      */
-    createFilterInterface(tableManagerReference) {
-        const column = this.column;
-        if (!column.allow_filter) {
-            return false;
+    displayHtml(v) {
+        if (v !== null && typeof v === "object") {
+            return applyFormatTags(v.content, v.formatting);
         }
-
-        let filterInput = document.createElement("input");
-        filterInput.setAttribute("data-field", column.json_id);
-        // Prefix id with table id to avoid collisions when multiple tables have the same column on one page
-        filterInput.setAttribute("id", tableManagerReference.tableId + "_" + column.json_id + "_search");
-
-        filterInput.classList.add("col-filter");
-        filterInput.classList.add("text-filter");
-
-        if (column.cssClassFilterInput) {
-            filterInput.classList.add(column.cssClassFilterInput);
-        }
-
-        filterInput.addEventListener("blur", (e) => this.blurHandler(e, tableManagerReference));
-        filterInput.addEventListener("keydown", (e) => {
-            if (e.key === "Enter") {
-                this.blurHandler(e, tableManagerReference);
-            }
-        });
-
-        const wrapper = document.createElement("div");
-        wrapper.classList.add("tm-text-filter-wrapper");
-        wrapper.appendChild(filterInput);
-
-        if (column.show_symbol_popup) {
-            const { symbolBtn, popup } = this.createSymbolPopup(filterInput);
-            wrapper.appendChild(symbolBtn);
-            wrapper.appendChild(popup);
-        }
-
-        return wrapper;
-    }
-
-    /**
-     * Creates the Greek symbol button and its popup. Clicking a symbol appends it to the filter input.
-     * @param {HTMLInputElement} filterInput - The filter input to insert symbols into.
-     * @returns {{symbolBtn: HTMLButtonElement, popup: HTMLDivElement}} The toggle button and the popup.
-     */
-    createSymbolPopup(filterInput) {
-        const greekSymbols = [
-            { label: "α", name: "alpha" },
-            { label: "β", name: "beta" },
-            { label: "δ", name: "delta" },
-            { label: "κ", name: "kappa" },
-            { label: "μ", name: "mu" },
-        ];
-
-        const popup = document.createElement("div");
-        popup.classList.add("tm-symbol-popup");
-
-        greekSymbols.forEach(({ label, name }) => {
-            const cell = document.createElement("button");
-            cell.type = "button";
-            cell.title = name;
-            cell.textContent = label;
-            cell.classList.add("tm-symbol-popup-item");
-            cell.addEventListener("mousedown", (e) => {
-                e.preventDefault();
-                filterInput.value += label;
-                filterInput.focus();
-            });
-            popup.appendChild(cell);
-        });
-
-        const symbolBtn = document.createElement("button");
-        symbolBtn.type = "button";
-        symbolBtn.textContent = "Ω";
-        symbolBtn.classList.add("tm-symbol-button");
-
-        symbolBtn.addEventListener("click", (e) => {
-            e.stopPropagation();
-            popup.classList.toggle("tm-open");
-        });
-
-        registerPopupForOutsideClick(popup);
-
-        return { symbolBtn, popup };
-    }
-        
-    /**
-     * Removes HTML tags from a value, so it can be compared with plain text.
-     * @param {*} v - The value to clean.
-     * @returns {string} The value as text, or an empty string if it is null or undefined.
-     */
-    _stripHtmlTags(v) {
-        return v == null ? "" : String(v).replace(/<[^>]*>/g, '');
-    }
-
-    /**
-     * Applies the typed text as a column filter. If the text matches one of the column's options exactly, it filters on
-     * that value. Otherwise it filters with a contains match. Empty text clears the filter. Does nothing while filters
-     * are being cleared.
-     * @async
-     * @param {Event} e - The blur or Enter event. Its target is the filter input.
-     * @param {Object} tableManagerReference - The table manager that owns the table.
-     * @returns {Promise<void>}
-     */
-    async blurHandler(e, tableManagerReference) {
-        const column = this.column;
-
-        // If we are in the process of clearing filters, we don't want to trigger a redraw as it will be done after all filters have been cleared.
-        if (tableManagerReference.state.clearingFilters) {
-            return
-        }
-
-        const dataSource = tableManagerReference.dataSource;
-        const newSearchValue = e.target.value.trim();
-
-        // An empty input gives no terms, which clears the filter
-        const terms = [];
-        if (newSearchValue !== "") {
-            // Get the list of unique values for the column. Client-side these are the raw cell data, so compare
-            // against their text; server-side they are the values the server matches on, so compare them as given.
-            let dataOptions = await dataSource.getOptions(column);
-            if (!dataSource.isServerSide) {
-                dataOptions = dataOptions.map((item) => this._stripHtmlTags(item));
-            }
-
-            //if the search value is not in the list of unique values, use a "contains" search to allow for partial matches
-            terms.push({ value: newSearchValue, contains: !dataOptions.includes(newSearchValue) });
-        }
-
-        // Redraws only if the filter has changed
-        dataSource.applyColumnFilter(column, { type: "text", terms: terms });
+        return String(v);
     }
 }
 

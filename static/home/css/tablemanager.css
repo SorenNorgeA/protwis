@@ -1,3 +1,5 @@
+@import "struct_tooltip.css";
+
 /* --------------*/
 /* Table Styling */
 /* --------------*/    
@@ -98,6 +100,7 @@ table.dataTable.tablemanager-standard tbody td {
 /* ----------------------------------- */
 
 .tm-text-filter-wrapper {
+    width: 100%;
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -139,6 +142,124 @@ table.dataTable.tablemanager-standard tbody td {
     padding: 2px 5px;
     font-size: 1em;
     line-height: 1.4;
+}
+
+/* ------------------------------------------- */
+/* WebLinkTextList "+"(show more) button popup */
+/* (popup of the weblinktextlist data type,    */
+/*  attached to the document body)             */
+/* ------------------------------------------- */
+
+.tm-link-list-popup {
+    display: none;
+    position: absolute;
+    z-index: 9999;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    padding: 4px 8px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    max-height: 20em;
+    max-width: 30em;
+    overflow-y: auto;
+    text-align: left;
+}
+
+.tm-link-list-popup.tm-open {
+    display: block;
+}
+
+.tm-link-list-popup-item {
+    white-space: nowrap;
+    line-height: 1.6;
+}
+
+/* ------------------------- */
+/* Truncated text (max_display_length): the icon shows the full text for a few seconds */
+.tm-text-expand {
+    cursor: pointer;
+}
+
+.tm-truncated.tm-expanded .tm-text-expand {
+    display: none;
+}
+
+.tm-truncated {
+    display: inline-block;
+    max-width: 100%;
+    white-space: nowrap;
+}
+
+.tm-truncated-text.tm-truncated-text-expanded {
+    display: inline-block;
+    /* The table is text-nowrap, which would stop the wrapping. Default (breakStyle "natural"): break at word boundaries */
+    white-space: normal;
+    hyphens: none;
+}
+
+/* breakStyle "force": SMILES/Sequence strings have no spaces, so allow a break anywhere */
+.tm-truncated.tm-break-force .tm-truncated-text.tm-truncated-text-expanded {
+    overflow-wrap: anywhere;
+    word-break: break-all;
+}
+
+/* Reference list modal      */
+/* (referencelist data type) */
+/* ------------------------- */
+
+.tm-reference-modal {
+    width: min(50em, 90vw);
+    max-height: 80vh;
+    padding: 0;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    text-align: left;
+}
+
+.tm-reference-modal[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+.tm-reference-modal::backdrop {
+    background: rgba(0, 0, 0, 0.4);
+}
+
+.tm-reference-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 15px;
+    border-bottom: 1px solid #e5e5e5;
+}
+
+.tm-reference-modal-title {
+    margin: 0;
+    font-weight: bold;
+}
+
+.tm-reference-modal-close {
+    border: 0;
+    background: none;
+    font-size: 21px;
+    font-weight: bold;
+    line-height: 1;
+    opacity: 0.4;
+    cursor: pointer;
+}
+
+.tm-reference-modal-close:hover {
+    opacity: 0.8;
+}
+
+.tm-reference-modal-body {
+    padding: 15px;
+    overflow-y: auto;
+}
+
+.tm-reference + .tm-reference {
+    margin-top: 1em;
 }
 
 /* ------------------------------ */

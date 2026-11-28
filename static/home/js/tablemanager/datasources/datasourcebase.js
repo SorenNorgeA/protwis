@@ -16,7 +16,7 @@ class DataSourceBase {
 
   /**
    * True for ServerDataSource. Only for the few places where the mode genuinely changes the caller's own logic
-   * (e.g. TextSelect filters on the raw value server-side but on the display text client-side).
+   * (e.g. the select filter filters on the raw value server-side but on the display text client-side).
    * @returns {boolean} True if the data source uses server-side processing.
    */
   get isServerSide() {
@@ -86,6 +86,52 @@ class DataSourceBase {
   }
 
   /**
+   * Gets the row data of every row in the table's current order, regardless of pagination. Abstract: implemented by
+   * the subclasses.
+   * @param {boolean} applySearch - True for only the rows matching the current search and filters, false for all rows.
+   * @returns {Promise<Array<Object>>} The row data of each row.
+   * @throws {Error} Always, in the base class.
+   */
+  async getExportRows(applySearch) {
+    throw new Error("getExportRows not implemented");
+  }
+
+  /**
+   * Gets the row data of the rows with the given row ids (the row_id of their checkbox cells, e.g. the keys of
+   * state.activeCheckBoxes), in the table's current order, whatever the current search, filters and pagination.
+   * Abstract: implemented by the subclasses.
+   * @param {Iterable<number|string>} rowIds - The row ids.
+   * @param {AbortSignal} [signal] - Aborts the request when the caller no longer needs the result.
+   * @returns {Promise<Array<Object>>} The row data of each row found; ids matching no row are skipped.
+   * @throws {Error} Always, in the base class.
+   */
+  async getRowsById(rowIds, signal) {
+    throw new Error("getRowsById not implemented");
+  }
+
+  /**
+   * The table's checkbox column, whose cells hold each row's row_id.
+   * @returns {Object} The checkbox column.
+   * @throws {Error} If the table has no checkbox column.
+   */
+  _checkboxColumn() {
+    const column = this.tableManagerReference.columns.find((col) => col.data_type === "checkbox");
+    if (!column) {
+      throw new Error("Rows can only be looked up by id in a table with a checkbox column");
+    }
+    return column;
+  }
+
+  /**
+   * Row ids as distinct integers, matching the keys of state.activeCheckBoxes.
+   * @param {Iterable<number|string>} rowIds - The row ids.
+   * @returns {number[]} The distinct integer row ids.
+   */
+  _normaliseRowIds(rowIds) {
+    return [...new Set([...rowIds].map((rowId) => Number.parseInt(rowId)))].filter(Number.isInteger);
+  }
+
+  /**
    * Builds the DataTables column search for a filter. Abstract: implemented by the subclasses.
    * @param {Object} column - The column (data type instance) to filter.
    * @param {Object} filter - The filter, in the form described for applyColumnFilter.
@@ -102,7 +148,7 @@ class DataSourceBase {
    * (the clear filters button redraws once after all filters have been cleared).
    * @param {Object} column - The column (data type instance) to filter.
    * @param {Object} filter - {type: "text", terms: [{value, contains}]} for exact or "contains" matches, or
-   *   {type: "range", min, max} with null for an open bound. No terms, or no bounds, clears the column's filter.
+   *   {type: "numericrange", min, max} (numbers) or {type: "daterange", min, max} (YYYY-MM-DD strings) with null for an open bound. No terms, or no bounds, clears the column's filter.
    * @returns {boolean} True if the filter changed and the table was redrawn.
    */
   applyColumnFilter(column, filter) {

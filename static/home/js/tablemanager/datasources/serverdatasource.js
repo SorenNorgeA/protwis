@@ -31,6 +31,9 @@ class ServerDataSource extends DataSourceBase {
   // Data request parameters that don't affect which rows match the search
   static NON_SEARCH_PARAMS = /^(draw|start|length|order\[.*)$/;
 
+  // Data request parameters holding the global and column search values
+  static SEARCH_VALUE_PARAMS = /^(search|columns\[\d+\]\[search\])\[value\]$/;
+
   /**
    * True for ServerDataSource.
    * @returns {boolean} Always true.
@@ -154,13 +157,79 @@ class ServerDataSource extends DataSourceBase {
     return rows.map((row) => row[column.json_id]);
   }
 
+  /**
+   * Gets the row data of every row in the table's current order from the server, by repeating the table's last data
+   * request without pagination (length=-1). For all rows the global and column searches are cleared; scope parameters
+   * added by ajax.data (such as the PDB table's effector) are kept.
+   * @param {boolean} applySearch - True for only the rows matching the current search and filters, false for all rows.
+   * @returns {Promise<Array<Object>>} The row data of each row.
+   */
+  async getExportRows(applySearch) {
+    await this.tableManagerReference.ready;
+    const query = this._getLatestRequestQueryParams();
+    query.set("start", "0");
+    query.set("length", "-1");
+    if (!applySearch) {
+      for (const key of [...query.keys()]) {
+        if (ServerDataSource.SEARCH_VALUE_PARAMS.test(key)) {
+          query.set(key, "");
+        }
+      }
+    }
+
+    const json = await this._fetchJson(this._url("", query.toString()));
+    return json.data;
+  }
+
+  /**
+   * Gets the row data of the rows with the given row ids, in the table's current order, from the server. Repeats the
+   * table's last data request without pagination, with every search cleared and the checkbox column filtered to the
+   * row ids (the server matches them against the primary key). Scope parameters added by ajax.data (such as the PDB
+   * table's effector) are kept.
+   * @param {Iterable<number|string>} rowIds - The row ids.
+   * @param {AbortSignal} [signal] - Aborts the request when the caller no longer needs the result.
+   * @returns {Promise<Array<Object>>} The row data of each row found.
+   */
+  async getRowsById(rowIds, signal) {
+    await this.tableManagerReference.ready;
+    const column = this._checkboxColumn();
+    const ids = this._normaliseRowIds(rowIds);
+    if (ids.length === 0) {
+      return [];
+    }
+
+    const query = this._getLatestRequestQueryParams();
+    query.set("start", "0");
+    query.set("length", "-1");
+    for (const key of [...query.keys()]) {
+      if (ServerDataSource.SEARCH_VALUE_PARAMS.test(key)) {
+        query.set(key, "");
+      }
+    }
+
+    // The checkbox column's index in the request, or a new column entry if it was not sent
+    const columnIndexes = [...query.keys()]
+      .map((key) => key.match(/^columns\[(\d+)\]\[data\]$/))
+      .filter((match) => match)
+      .map((match) => Number.parseInt(match[1]));
+    let index = columnIndexes.find((i) => query.get(`columns[${i}][data]`) === column.json_id);
+    if (index === undefined) {
+      index = columnIndexes.length > 0 ? Math.max(...columnIndexes) + 1 : 0;
+      query.set(`columns[${index}][data]`, column.json_id);
+    }
+    query.set(`columns[${index}][search][value]`, JSON.stringify({ in: ids }));
+
+    const json = await this._fetchJson(this._url("", query.toString()), signal);
+    return json.data;
+  }
+
   // Server-side filters are JSON objects the server reads directly, so values are matched exactly as given (no regex
   // escaping or parsing). Keys are always present, in a fixed order, so the same filter always gives the same string
   // and can be compared with the current search value. An empty filter gives an empty search (no filter).
   /**
    * Builds the column search as a JSON string the server reads directly.
    * @param {Object} column - The column (data type instance) to filter.
-   * @param {Object} filter - {type: "text", terms: [{value, contains}]} or {type: "range", min, max}.
+   * @param {Object} filter - {type: "text", terms: [{value, contains}]} , {type: "numericrange", min, max} or {type: "daterange", min, max}.
    * @returns {{value: string, regex: boolean, key: string}} The column search. An empty filter gives an empty value.
    * @throws {Error} If the filter type is unknown.
    */
@@ -173,7 +242,7 @@ class ServerDataSource extends DataSourceBase {
         filter.terms.forEach(({ value, contains }) => (contains ? textFilter.contains : textFilter.in).push(String(value)));
         value = JSON.stringify(textFilter);
       }
-    } else if (filter.type === "range") {
+    } else if (filter.type === "numericrange" || filter.type === "daterange") {
       if (filter.min !== null || filter.max !== null) {
         value = JSON.stringify({ min: filter.min, max: filter.max });
       }
@@ -190,18 +259,26 @@ class ServerDataSource extends DataSourceBase {
    * @returns {string} The query string, or an empty string before the first request.
    */
   _currentSearchQuery() {
-    const params = this._dataTable.ajax.params();
-    if (params == null) {
-      return "";
-    }
-
-    const query = new URLSearchParams(typeof params === "string" ? params : $.param(params));
+    const query = this._getLatestRequestQueryParams();
     for (const key of [...query.keys()]) {
       if (ServerDataSource.NON_SEARCH_PARAMS.test(key)) {
         query.delete(key);
       }
     }
     return query.toString();
+  }
+
+  /**
+   * Gets every parameter of the last data request, encoded as DataTables sent them (jQuery's $.param, after any
+   * ajax.data additions).
+   * @returns {URLSearchParams} The parameters, empty before the first request.
+   */
+  _getLatestRequestQueryParams() {
+    const params = this._dataTable.ajax.params();
+    if (params == null) {
+      return new URLSearchParams();
+    }
+    return new URLSearchParams(typeof params === "string" ? params : $.param(params));
   }
 
   /**

@@ -1,12 +1,15 @@
+import datetime
 import json
 import pathlib
 
 from django.test import SimpleTestCase, TestCase
 from django.db.models import Q
+from table_provider.models import GpcrStructureBrowserTable
 from table_provider.serializers import (
-    GpcrStatisticsSummarySerializer, PdbStructureSummarySerializer, TABLE_SERIALIZERS,
+    GpcrStatisticsSummarySerializer, GpcrStructureBrowserSerializer, PdbStructureSummarySerializer, TABLE_SERIALIZERS,
 )
-from table_provider.serverside.filters import TextFilter, NumericRangeFilter, BooleanFilter, FilterSet, FilterError
+from table_provider.serverside.filters import TextFilter, JsonFilter, NumericRangeFilter, BooleanFilter, FilterSet, FilterError
+from table_provider.views import _distinct_json_elements
 from table_provider.serverside.querystringprocessing import DatatablesQueryStringProcessor, QueryStringProcessingError
 from rest_framework import serializers
 
@@ -17,22 +20,22 @@ class TextFilterTestCase(TestCase):
     def test_single_exact_value_only(self):
         """Single exact match value should return exact equality Q."""
         f = TextFilter("state", ["Active"])
-        self.assertEqual(f.format_query(), Q(state__in=["Active"]))
+        self.assertEqual(f.format_query(), Q(state__nfkc__in=["Active"]))
 
     def test_multiple_exact_values_only(self):
         """Multiple exact matches should return __in Q."""
         f = TextFilter("state", ["Active", "Inactive"])
-        self.assertEqual(f.format_query(), Q(state__in=["Active", "Inactive"]))
+        self.assertEqual(f.format_query(), Q(state__nfkc__in=["Active", "Inactive"]))
 
     def test_single_contains_only(self):
         """Single contains value should use icontains."""
         f = TextFilter("state", contains=["inter"])
-        self.assertEqual(f.format_query(), Q(state__icontains="inter"))
+        self.assertEqual(f.format_query(), Q(state__nfkc__icontains="inter"))
 
     def test_multiple_contains_only(self):
         """Multiple contains values should be ORed."""
         f = TextFilter("state", contains=["inter", "act"])
-        self.assertEqual(f.format_query(), Q(state__icontains="inter") | Q(state__icontains="act"))
+        self.assertEqual(f.format_query(), Q(state__nfkc__icontains="inter") | Q(state__nfkc__icontains="act"))
 
     def test_single_exact_plus_single_contains(self):
         """Single exact value AND single contains value should both be included (ORed).
@@ -41,15 +44,15 @@ class TextFilterTestCase(TestCase):
         and at least one tag, both should be in the result.
         """
         f = TextFilter("state", ["Active"], ["inter"])
-        self.assertEqual(f.format_query(), Q(state__in=["Active"]) | Q(state__icontains="inter"))
+        self.assertEqual(f.format_query(), Q(state__nfkc__in=["Active"]) | Q(state__nfkc__icontains="inter"))
 
     def test_multiple_exact_plus_multiple_contains(self):
         """Multiple exact values and multiple contains values should all be ORed."""
         f = TextFilter("state", ["Active", "Inactive"], ["inter", "act"])
         expected = (
-            Q(state__in=["Active", "Inactive"]) |
-            Q(state__icontains="inter") |
-            Q(state__icontains="act")
+            Q(state__nfkc__in=["Active", "Inactive"]) |
+            Q(state__nfkc__icontains="inter") |
+            Q(state__nfkc__icontains="act")
         )
         self.assertEqual(f.format_query(), expected)
 
@@ -61,7 +64,19 @@ class TextFilterTestCase(TestCase):
     def test_special_characters_used_verbatim(self):
         """Values are not parsed as regex, so brackets, pipes and backslashes are matched as given (B2, B5)."""
         f = TextFilter("state", ["(A|B)\\x"], ["^.*$"])
-        self.assertEqual(f.format_query(), Q(state__in=["(A|B)\\x"]) | Q(state__icontains="^.*$"))
+        self.assertEqual(f.format_query(), Q(state__nfkc__in=["(A|B)\\x"]) | Q(state__nfkc__icontains="^.*$"))
+
+    def test_values_nfkc_normalised(self):
+        """Values are NFKC normalised to match the normalised column: subscripts flatten, micro sign becomes Greek mu."""
+        f = TextFilter("name", ["PIP₃"], ["µ-opioid"])
+        self.assertEqual(f.exact_values, ["PIP3"])
+        self.assertEqual(f.contains_values, ["μ-opioid"])
+        self.assertEqual(f.format_query(), Q(name__nfkc__in=["PIP3"]) | Q(name__nfkc__icontains="μ-opioid"))
+
+    def test_values_not_normalised_when_disabled(self):
+        """With normalize=False neither the column nor the values are normalised."""
+        f = TextFilter("name", ["PIP₃"], normalize=False)
+        self.assertEqual(f.format_query(), Q(name__in=["PIP₃"]))
 
 
 class NumericRangeFilterTestCase(TestCase):
@@ -105,6 +120,98 @@ class BooleanFilterTestCase(TestCase):
         self.assertEqual(BooleanFilter("is_complex", {True, False}).format_query(), Q(is_complex__in=[False, True]))
 
 
+class JsonFilterTestCase(TestCase):
+    """Tests for JsonFilter: exact values match any element of a JSON array, contains values search the JSON text."""
+
+    def _row(self, pdb_code, **json_fields):
+        return GpcrStructureBrowserTable.objects.create(
+            structure_id=1, pdb_code=pdb_code, uniprot_entry_name='x_human', uniprot_name='X', sodium_site='No', sodium='No',
+            **json_fields)
+
+    def _matching(self, json_filter):
+        return set(GpcrStructureBrowserTable.objects.filter(json_filter.format_query()).values_list('pdb_code', flat=True))
+
+    def test_query_structure(self):
+        f = JsonFilter("ligand_role", ["Agonist"], ["ago"])
+        self.assertEqual(f.format_query(), Q(ligand_role__nfkcelementin=["Agonist"]) | Q(ligand_role__nfkcelementicontains="ago"))
+
+    def test_query_structure_not_normalised(self):
+        f = JsonFilter("ligand_role", ["Agonist"], ["ago"], normalize=False)
+        self.assertEqual(f.format_query(), Q(ligand_role__elementin=["Agonist"]) | Q(ligand_role__elementicontains="ago"))
+
+    def test_empty_filter(self):
+        self.assertEqual(JsonFilter("ligand_role").format_query(), Q())
+
+    def test_exact_matches_any_element(self):
+        self._row('both', ligand_role=["Agonist", "Antagonist"])
+        self._row('agonist', ligand_role=["Agonist"])
+        self._row('none', ligand_role=[])
+        self.assertEqual(self._matching(JsonFilter("ligand_role", ["Antagonist"])), {'both'})
+        self.assertEqual(self._matching(JsonFilter("ligand_role", ["Agonist"])), {'both', 'agonist'})
+        self.assertEqual(self._matching(JsonFilter("ligand_role", ["Agonist", "Antagonist"])), {'both', 'agonist'})
+        self.assertEqual(self._matching(JsonFilter("ligand_role", ["Agonist, Antagonist"])), set())
+
+    def test_exact_is_whole_element_and_case_sensitive(self):
+        self._row('agonist', ligand_role=["Agonist"])
+        self.assertEqual(self._matching(JsonFilter("ligand_role", ["Agon"])), set())
+        self.assertEqual(self._matching(JsonFilter("ligand_role", ["agonist"])), set())
+
+    def test_exact_elements_normalised(self):
+        self._row('pip', ligand_names=["PIP₃"])
+        self.assertEqual(self._matching(JsonFilter("ligand_names", ["PIP₃"])), {'pip'})
+        self.assertEqual(self._matching(JsonFilter("ligand_names", ["PIP3"])), {'pip'})
+        self.assertEqual(self._matching(JsonFilter("ligand_names", ["PIP3"], normalize=False)), set())
+
+    def test_non_array_values_do_not_match_or_raise(self):
+        self._row('scalar', ligand_role="Agonist")
+        self._row('object', ligand_role={"name": "Agonist"})
+        self.assertEqual(self._matching(JsonFilter("ligand_role", ["Agonist"])), set())
+
+    def test_contains_matches_within_an_element_case_insensitively(self):
+        self._row('both', ligand_role=["Agonist", "Antagonist"])
+        self._row('pam', ligand_role=["PAM"])
+        self.assertEqual(self._matching(JsonFilter("ligand_role", contains=["TAGON"])), {'both'})
+        self.assertEqual(self._matching(JsonFilter("ligand_role", contains=["pa"])), {'pam'})
+
+    def test_contains_never_matches_json_syntax_or_across_elements(self):
+        self._row('both', ligand_role=["Agonist", "Antagonist"])
+        for term in ['", "', '["', 'st", "An', 'Agonist, Antagonist']:
+            with self.subTest(term=term):
+                self.assertEqual(self._matching(JsonFilter("ligand_role", contains=[term])), set())
+
+    def test_contains_is_literal(self):
+        """LIKE wildcards and regex characters in the search text are matched literally."""
+        self._row('plain', ligand_role=["Agonist"])
+        self._row('percent', ligand_role=["50% agonist_x"])
+        for term, expected in [('%', {'percent'}), ('_', {'percent'}), ('a.o', set()), ('(', set())]:
+            with self.subTest(term=term):
+                self.assertEqual(self._matching(JsonFilter("ligand_role", contains=[term])), expected)
+
+    def test_contains_elements_normalised(self):
+        self._row('pip', ligand_names=["PIP₃ analogue"])
+        self.assertEqual(self._matching(JsonFilter("ligand_names", contains=["pip3"])), {'pip'})
+        self.assertEqual(self._matching(JsonFilter("ligand_names", contains=["pip3"], normalize=False)), set())
+
+    def test_contains_ignores_non_array_values(self):
+        self._row('scalar', ligand_role="Agonist")
+        self._row('object', ligand_role={"name": "Agonist"})
+        self.assertEqual(self._matching(JsonFilter("ligand_role", contains=["agon"])), set())
+
+    def test_exact_and_contains_ored(self):
+        self._row('agonist', ligand_role=["Agonist"])
+        self._row('inverse', ligand_role=["Inverse agonist"])
+        self._row('pam', ligand_role=["PAM"])
+        self.assertEqual(self._matching(JsonFilter("ligand_role", ["PAM"], ["inverse"])), {'pam', 'inverse'})
+
+
+class DistinctJsonElementsTestCase(SimpleTestCase):
+    """Options of JSON columns are the distinct elements, matching JsonFilter's element-wise exact match."""
+
+    def test_flattens_and_deduplicates(self):
+        values = [["Agonist", "Antagonist"], ["Agonist"], [], None, "PAM", [{"a": 1}, ["nested"], None, "NAM"]]
+        self.assertEqual(_distinct_json_elements(values), ["Agonist", "Antagonist", "NAM", "PAM"])
+
+
 class FilterSetParseFiltersTestCase(TestCase):
     """Tests for FilterSet.parse_filters() reading the JSON filter in each column's search value (A2)."""
 
@@ -112,11 +219,13 @@ class FilterSetParseFiltersTestCase(TestCase):
         class MockSerializer(serializers.Serializer):
             @staticmethod
             def column_datatypes():
-                return {'resolution': 'numeric', 'state': 'text', 'best': 'boolean', 'checkbox': 'checkbox'}
+                return {'resolution': 'numeric', 'state': 'text', 'best': 'boolean', 'checkbox': 'checkbox',
+                        'published': 'date'}
 
             @staticmethod
             def source_mapping():
-                return {'resolution': 'resolution', 'state': 'state_name', 'best': 'resolution_best', 'checkbox': 'checkbox'}
+                return {'resolution': 'resolution', 'state': 'state_name', 'best': 'resolution_best', 'checkbox': 'checkbox',
+                        'published': 'publication_date'}
 
         return MockSerializer
 
@@ -132,10 +241,18 @@ class FilterSetParseFiltersTestCase(TestCase):
 
     def test_text_filter_uses_source_mapping(self):
         self.assertEqual(self._queries('state', {'in': ['A|B'], 'contains': ['(x']}),
-                         [Q(state_name__in=['A|B']) | Q(state_name__icontains='(x')])
+                         [Q(state_name__nfkc__in=['A|B']) | Q(state_name__nfkc__icontains='(x')])
+
+    def test_date_filter_as_text(self):
+        self.assertEqual(self._queries('published', {'in': ['2025-01-30'], 'contains': ['2025']}),
+                         [Q(publication_date__in=[datetime.date(2025, 1, 30)]) | Q(publication_date__icontains='2025')])
+
+    def test_date_filter_invalid_exact_value_raises(self):
+        with self.assertRaises(FilterError):
+            self._queries('published', {'in': ['2025']})
 
     def test_text_filter_keys_optional(self):
-        self.assertEqual(self._queries('state', {'contains': ['x']}), [Q(state_name__icontains='x')])
+        self.assertEqual(self._queries('state', {'contains': ['x']}), [Q(state_name__nfkc__icontains='x')])
 
     def test_numeric_filter(self):
         self.assertEqual(self._queries('resolution', {'min': 2, 'max': None}), [Q(resolution__gte=2)])
@@ -159,8 +276,20 @@ class FilterSetParseFiltersTestCase(TestCase):
         with self.assertRaises(FilterError):
             self._queries('best', {'in': ['yes']})
 
-    def test_checkbox_column_ignored(self):
-        self.assertEqual(self._queries('checkbox', 'anything'), [])
+    def test_checkbox_empty_is_no_filter(self):
+        self.assertEqual(self._queries('checkbox', ''), [])
+
+    def test_checkbox_filter_matches_row_ids(self):
+        self.assertEqual(self._queries('checkbox', {'in': [3, 1, 3]}), [Q(pk__in=[1, 3])])
+
+    def test_checkbox_filter_empty_ids_matches_nothing(self):
+        self.assertEqual(self._queries('checkbox', {'in': []}), [Q(pk__in=[])])
+
+    def test_checkbox_filter_invalid_ids_raise(self):
+        for spec in ({'in': ['1']}, {'in': [True]}, {'in': 1}, {'contains': [1]}, {'in': [1], 'contains': []}, [1]):
+            with self.subTest(spec=spec):
+                with self.assertRaises(FilterError):
+                    self._queries('checkbox', spec)
 
 
 class FilterSetOrderingTestCase(TestCase):
@@ -393,7 +522,7 @@ class SerializerColumnMetadataTestCase(SimpleTestCase):
             'resolution': 'numeric', 'resolution_best': 'boolean', 'state': 'text', 'query_effector': 'text',
             'gprot_bound_likeness': 'numeric', 'tm6_angle': 'numeric', 'signal_protein': 'text',
             'signal_protein_subtype': 'text', 'signal_protein_note': 'text', 'signal_protein_pcntseq': 'numeric',
-            'fusion': 'text', 'antibody': 'text', 'ligand': 'text', 'ligand_role': 'text',
+            'fusion': 'text', 'antibody': 'text', 'ligand': 'json', 'ligand_role': 'json',
         })
 
     def test_gpcr_datatypes(self):
@@ -408,6 +537,27 @@ class SerializerColumnMetadataTestCase(SimpleTestCase):
                     ['uniprot', 'protein_name', 'receptor_family', 'receptor_class', 'gene', 'species_common_name']}
         expected.update({name: 'numeric' for name in numeric})
         self.assertEqual(GpcrStatisticsSummarySerializer.column_datatypes(), expected)
+
+    def test_structure_browser_datatypes(self):
+        expected = {name: 'text' for name in [
+            'gpcrdb', 'uniprot', 'gene', 'protein', 'receptor_family', 'receptor_class', 'species_common_name',
+            'method', 'pdb', 'refined_structure', 'preferred_chain', 'state', 'signal_protein_family',
+            'signal_protein_subtype', 'signal_protein_note', 'sodium_site', 'sodium', 'authors', 'reference',
+        ]}
+        expected.update({name: 'numeric' for name in
+                         ['resolution', 'coverage', 'gprot_bound_likeness', 'signal_protein_pcntseq']})
+        expected.update({name: 'json' for name in [
+            'ligand', 'ligand_type', 'ligand_role', 'fusion', 'antibody', 'auxiliary_molecule',
+            'auxiliary_molecule_type', 'auxiliary_molecule_function', 'endo_ligand', 'endo_ligand_type',
+        ]})
+        expected.update({'checkbox': 'checkbox', 'representative': 'boolean', 'publication_date': 'date'})
+        self.assertEqual(GpcrStructureBrowserSerializer.column_datatypes(), expected)
+
+    def test_structure_browser_checkbox_fields_are_model_fields(self):
+        # GpcrStructureBrowserSummaryTable loads only these fields when serving the checkbox column
+        for field in GpcrStructureBrowserSerializer.CHECKBOX_DATA_FIELDS:
+            with self.subTest(field=field):
+                GpcrStructureBrowserTable._meta.get_field(field)
 
     def test_method_fields_map_to_database_columns(self):
         mapping = PdbStructureSummarySerializer.source_mapping()
@@ -424,10 +574,18 @@ class ColumnConfigurationConsistencyTestCase(SimpleTestCase):
     # Client data_type -> server datatypes it can filter correctly.
     # text/textselect accept boolean because the client sends "true"/"false" search strings.
     COMPATIBLE = {
-        'text': {'text', 'boolean'},
-        'textselect': {'text', 'boolean'},
-        'weblinktext': {'text'},
+        # json: exact values match any element of a JSON array (JsonFilter), and the options endpoint lists the elements
+        'text': {'text', 'boolean', 'date', 'json'},
+        'textselect': {'text', 'boolean', 'date', 'json'},
+        'textlist': {'json'},
+        'textlistselect': {'json'},
+        'weblinktext': {'text', 'json'},
+        'weblinktextselect': {'text'},
+        'weblinktextlist': {'json'},
+        'weblinktextlistselect': {'json'},
+        'referencelist': {'json'},
         'numeric': {'numeric'},
+        'date': {'date'},
         'checkbox': {'checkbox'},
     }
 

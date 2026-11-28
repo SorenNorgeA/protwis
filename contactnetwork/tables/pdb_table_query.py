@@ -1,7 +1,8 @@
 from decimal import Decimal
+import json as JSON
 
 from django.conf import settings
-from django.db.models import Prefetch, ExpressionWrapper, Sum, Case, When, IntegerField, Max, Min, BooleanField, Count, FloatField, Value
+from django.db.models import Q, Prefetch, ExpressionWrapper, Sum, Case, When, IntegerField, Max, Min, BooleanField, Count, FloatField, Value
 from django.db.models.functions import Cast, Coalesce, Length
 
 from structure.models import Structure, StructureExtraProteins
@@ -9,6 +10,8 @@ from protein.models import Protein, ProteinConformation, ProteinSegment
 from interaction.models import StructureLigandInteraction
 from signprot.models import SignprotComplex
 from structure.templatetags.structure_extras import only_gproteins, only_arrestins, only_fusions, only_antibodies
+from common.tools import HTMLRemover
+
 Alignment = getattr(__import__('common.alignment_' + settings.SITE_NAME, fromlist=['Alignment']), 'Alignment')
 
 def get_best_resolutions(resolutions):
@@ -70,8 +73,14 @@ def PdbTableDataSource():
 
     # Loop through all effectors and create a query set for each effector, as well as a query set for the signal protein coverage
     # Used by arrestin and g-protein databases
+    # Restrict to experimental structures plus the effector's own AlphaFold model type
+    af_model_slugs = {'G alpha': 'af-signprot', 'Arrestin': 'af-arrestin'}
     for effector in effector_list:
-        temp_data_qs = Structure.objects.all() \
+        structure_filter = Q(structure_type__origin='experiment')
+        if effector in af_model_slugs:
+            structure_filter |= Q(structure_type__slug=af_model_slugs[effector])
+
+        temp_data_qs = Structure.objects.filter(structure_filter) \
             .prefetch_related(*common_prefetch,
                               Prefetch("ligands", queryset=ligand_qs.prefetch_related('ligand', 'ligand__ligand_type', 'ligand_role')))
         
@@ -167,15 +176,15 @@ def PdbTableDataSource():
                 shorted = s.protein_conformation.protein.parent
 
             entry['pdb_id'] = pdb_id
-            entry['uniprot_entry_name'] = shorted.entry_name
+            entry['uniprot_entry_name'] = shorted.entry_name.split("_")[0] if "_" in shorted.entry_name else shorted.entry_name
             entry['uniprot_accession'] = shorted.accession
             entry['protein_name_short'] = shorted.short()
             entry['receptor_family_short'] = shorted.family.parent.short()
             entry['receptor_class_code'] = shorted.family.parent.parent.parent.shorter()
             entry['species_common_name'] = s.protein_conformation.protein.species.common_name
             gene_obj = shorted.genes.first()
-            entry['gene_name'] = gene_obj.name if gene_obj else "-"
-            entry['gene_entrez_id'] = gene_obj.entrez_id if gene_obj else "-"
+            entry['gene_name'] = gene_obj.name if gene_obj else None
+            entry['gene_entrez_id'] = gene_obj.entrez_id if gene_obj else None
             entry['state'] = s.state.name
 
             entry['closest_to_human'] = s.closest_to_human
@@ -206,10 +215,10 @@ def PdbTableDataSource():
             a_list = []
             for a in s.stabilizing_agents.all():
                 a_list.append(a)
-            g_protein = only_gproteins(a_list)
-            arrestin = only_arrestins(a_list)
             fusion = only_fusions(a_list)
+            fusion = fusion if fusion != '-' else None
             antibody = only_antibodies(a_list)
+            antibody = antibody if antibody != '-' else None
 
             entry['signal_protein'] = ''
             entry['signal_protein_subtype'] = ''
@@ -225,13 +234,7 @@ def PdbTableDataSource():
                         key = '{}_{}_{}'.format(s.protein_conformation.protein.pk, s.protein_conformation.protein.parent.pk, ep[pdb_id]['display_name'])
                     except:
                         key = '{}_{}_{}'.format(s.protein_conformation.protein.pk, s.protein_conformation.protein.parent, ep[pdb_id]['display_name'])
-                    
 
-                # if best_signal_p[key] == ep[pdb_id]['wt_coverage']:
-                #     # this is the best coverage
-                #     entry['signal_protein_seq_cons_color'] = 'green'
-                # else:
-                #     entry['signal_protein_seq_cons_color'] = 'red'
                 if ep[pdb_id]['category'] == "Arrestin":
                     entry['signal_protein'] = ep[pdb_id]['wt_protein__family__parent__parent__name']
                 else:
@@ -240,7 +243,7 @@ def PdbTableDataSource():
                 # Slight reformatting along the lines of the structure browser
                 entry['signal_protein_subtype'] = ep[pdb_id]['display_name']
                 if ep[pdb_id]['category'] == "G alpha" and entry['signal_protein_subtype'][0] == 'G':
-                    entry['signal_protein_subtype'] = '&alpha;' + entry['signal_protein_subtype'][1:]
+                    entry['signal_protein_subtype'] = 'α' + entry['signal_protein_subtype'][1:]
 
                 entry['signal_protein_note'] = ep[pdb_id]['note']
                 try:
@@ -249,6 +252,7 @@ def PdbTableDataSource():
                     entry['signal_protein_pcntseq'] = None
 
             entry['structure_type'] = s.structure_type.type_short()
+            entry['structure_type_origin'] = s.structure_type.origin
             try:
                 entry['resolution'] = s.resolution
                 entry['resolution_best'] = s.resolution == bestresolution_lookup[effector]['{}_{}'.format(shorted.pk, s.state.name)]
@@ -256,31 +260,23 @@ def PdbTableDataSource():
                 entry['resolution'] = None
                 entry['resolution_best'] = None
 
-
-            #entry['7tm_distance'] = s.distance
             entry['tm6_angle'] = round(s.tm6_angle) if s.tm6_angle != None else None
             entry['gprot_bound_likeness'] = round(s.gprot_bound_likeness) if s.gprot_bound_likeness != None else None
 
-            #entry['g_protein'] = g_protein
-            #entry['arrestin']  = arrestin
             entry['fusion'] = fusion
-            # if len(antibody) > 20:
-            #     antibody = "<span title='{}'>{}</span>".format(antibody, antibody[:20] + "..")
             entry['antibody'] = antibody
 
-            entry['ligand'] = "-"
-            entry['ligand_role'] = "-"
-            #entry['ligand_type'] = "-"
+            entry['ligand_ids'] = []
+            entry['ligand_names'] = []
+            entry['ligand_roles'] = []
 
             for l in s.ligands.all():
-                entry['ligand'] = l.ligand.name
-                # if len(entry['ligand'])>20:
-                #     entry['ligand'] = entry['ligand'][:20] + ".."
-                entry['ligand_role'] = l.ligand_role.name
-                # if l.ligand.ligand_type != None:
-                #     entry['ligand_type'] = l.ligand.ligand_type.name
+                entry['ligand_ids'].append(l.ligand.id)
+                entry['ligand_names'].append(l.ligand.name)
+                entry['ligand_roles'].append(l.ligand_role.name if l.ligand_role else None)  # e.g. "Apo (no ligand)" entries have no role
 
             entry['query_effector'] = effector
+            entry['is_complex'] = s.is_complex
 
             entries[pdb_id] = entry          
         result_sets[effector] = entries  

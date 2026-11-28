@@ -5,6 +5,7 @@
     "title": "",
     "data_type": "checkbox",
     "checkboxMultiSelect": true,
+    "checkboxMinSelectCount": 2,
     "allow_filter": false,
     "orderable": false
   },
@@ -12,15 +13,18 @@
     "column_group": "Structure",
     "json_id": "pdb_id",
     "title": "PDB ID",
-    "data_type": "weblinktext",
-    "allow_filter": true   
+    "data_type": "weblinktextselect",
+    "allow_filter": true,
+    "width": "70px",
+    "max_display_length": 10
   },
    {
     "column_group": "Structure",
     "json_id": "structure_type",
     "title": "Structure Type",
     "data_type": "textselect",
-    "allow_filter": true   
+    "allow_filter": true,
+    "width": "70px"
   },
     {
     "column_group": "Structure",
@@ -37,7 +41,7 @@
         "false": "bestFalse"
       }
     },
-    "filterHeaderInjector": "show_best_resolution_toggle"
+    "width": "70px"
   },
    {
     "column_group": "Structure",
@@ -50,9 +54,10 @@
   {
     "column_group": "Receptor",
     "json_id": "uniprot",
-    "title": "Uniprot",
-    "data_type": "weblinktext",
-    "allow_filter": true   
+    "title": "UniProt",
+    "data_type": "weblinktextselect",
+    "allow_filter": true,
+    "width": "120px"
   },
     {
     "column_group": "Receptor",
@@ -65,16 +70,17 @@
   "column_group": "Receptor",
   "json_id": "gene",
   "title": "Gene",
-  "data_type": "weblinktext",
+  "data_type": "weblinktextselect",
   "allow_filter": true   
 },
     {
     "column_group": "Receptor",
     "json_id": "receptor_family_short",
     "title": "Receptor Family",
-    "max_display_length": 15,
+    "max_display_length": 20,
     "data_type": "textselect",
-    "allow_filter": true   
+    "allow_filter": true,
+    "width": "150px"
   },
     {
     "column_group": "Receptor",
@@ -97,6 +103,8 @@
     "title": "Species",
     "data_type": "textselect",
     "allow_filter": true,
+    "max_display_length": 15,
+    "width": "130px",
     "cellStyler": {
       "type": "categorical",
       "source": "closest_to_human",
@@ -104,8 +112,7 @@
         "true": "bestTrue",
         "false": "bestFalse"
       }
-    },
-    "filterHeaderInjector": "show_closest_to_human_toggle"
+    }
   },
     {
     "column_group": "Species",
@@ -144,15 +151,7 @@
     "title": "TM6 Tilt",
     "data_type": "numeric",
     "precision": 0,
-    "allow_filter": true,
-    "cellStyler": {
-      "type": "gradient_greyscale",
-      "source": "tm6_angle",
-      "shadingMin": 0,
-      "shadingMax": 30,
-      "valueClampMin": 30,
-      "valueClampMax": 100
-    }
+    "allow_filter": true
   },
     {
     "column_group": "Signalling Protein",
@@ -190,29 +189,37 @@
     "column_group": "Auxiliary Proteins",
     "json_id": "fusion",
     "title": "Fusion",
-    "data_type": "text",
-    "allow_filter": true   
+    "data_type": "textselect",
+    "allow_filter": true,
+    "max_display_length": 14,
+    "width": "120px"
   },
     {
     "column_group": "Auxiliary Proteins",
     "json_id": "antibody",
     "title": "Antibody",
-    "data_type": "text",
-    "allow_filter": true   
-  },
-    {
-    "column_group": "Ligand",
-    "json_id": "ligand",
-    "title": "Ligand",
-    "max_display_length": 15,
-    "data_type": "text",
-    "allow_filter": true   
-  },
-    {
-    "column_group": "Ligand",
-    "json_id": "ligand_role",
-    "title": "Role",
     "data_type": "textselect",
-    "allow_filter": true   
+    "allow_filter": true,
+    "max_display_length": 14,
+    "width": "120px"
+  },
+    {
+    "column_group": "Ligand",
+    "json_id": "ligands",
+    "title": "Ligand",
+    "max_display_length": 25,
+    "data_type": "weblinktextlistselect",
+    "allow_filter": true,
+    "max_list_items": 1,
+    "width": "200px"
+  },
+    {
+    "column_group": "Ligand",
+    "json_id": "ligand_roles",
+    "title": "Role",
+    "data_type": "textlistselect",
+    "max_list_items": 1,
+    "allow_filter": true,
+    "width": "140px"
   }
 ]

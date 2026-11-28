@@ -3,6 +3,7 @@
 
 import { DataSourceBase } from "./datasourcebase.js";
 import { StorageCache } from "./storagecache.js";
+import { ListBase, listItems } from "../datatypes/listbase.js";
 
 class ClientDataSource extends DataSourceBase {
 
@@ -72,14 +73,18 @@ class ClientDataSource extends DataSourceBase {
   // called earlier, e.g. by a cell style while the first rows are rendered).
 
   /**
-   * Gets the distinct values of a column from the loaded rows, sorted.
-   * @param {Object} column - The column (data type instance) to get options for.
+   * Gets the distinct values of a column from the loaded rows, sorted. For list columns these are the distinct items,
+   * as for the server-side options endpoint, since list filters match item by item.
+   * @param {Object} column - The column to get options for.
    * @returns {Promise<Array>} The distinct raw values.
    */
   async getOptions(column) {
     await this.tableManagerReference.ready;
-    const data = this._dataTable.column(column.col_idx).data().toArray();
-    return Array.from(new Set(data)).sort();
+    let data = this._dataTable.column(column.col_idx).data().toArray();
+    if (column.type instanceof ListBase) {
+      data = data.flatMap((value) => listItems(value));
+    }
+    return Array.from(new Set(data.map((value) => value?.content ?? value))).sort();
   }
 
   /**
@@ -183,21 +188,80 @@ class ClientDataSource extends DataSourceBase {
   }
 
   /**
+   * Gets the row data of every row in the table's current order, from the loaded rows.
+   * @param {boolean} applySearch - True for only the rows matching the current search and filters, false for all rows.
+   * @returns {Promise<Array<Object>>} The row data of each row.
+   */
+  async getExportRows(applySearch) {
+    await this.tableManagerReference.ready;
+    return this._dataTable.rows({ search: applySearch ? "applied" : "none", order: "applied" }).data().toArray();
+  }
+
+  /**
+   * Gets the row data of the rows with the given row ids, in the table's current order, from the loaded rows
+   * (including rows hidden by the current search and filters).
+   * @param {Iterable<number|string>} rowIds - The row ids.
+   * @param {AbortSignal} [signal] - Not used: client-side rows are already loaded, so there is no request to abort.
+   * @returns {Promise<Array<Object>>} The row data of each row found.
+   */
+  async getRowsById(rowIds, signal) {
+    await this.tableManagerReference.ready;
+    const column = this._checkboxColumn();
+    const ids = new Set(this._normaliseRowIds(rowIds));
+    if (ids.size === 0) {
+      return [];
+    }
+    return this._dataTable.rows({ search: "none", order: "applied" }).data().toArray()
+      .filter((rowData) => ids.has(Number.parseInt(rowData[column.json_id]?.row_id)));
+  }
+
+  /**
    * Builds the DataTables column search for a filter.
    * @param {Object} column - The column (data type instance) to filter.
-   * @param {Object} filter - {type: "text", terms: [{value, contains}]} or {type: "range", min, max}.
+   * @param {Object} filter - {type: "text", terms: [{value, contains}]} , {type: "numericrange", min, max} or {type: "daterange", min, max}.
    * @returns {{value: *, regex: boolean, key: string}} The column search. key identifies the filter.
    * @throws {Error} If the filter type is unknown.
    */
   _buildColumnSearch(column, filter) {
     if (filter.type === "text") {
+      if (column.type instanceof ListBase) {
+        return this._buildListTextSearch(column, filter.terms);
+      }
       const search = this._buildTextSearch(filter.terms);
       return { ...search, key: search.value };
     }
-    if (filter.type === "range") {
-      return this._buildRangeSearch(column, filter.min, filter.max);
+    if (filter.type === "numericrange") {
+      return this._buildNumericRangeSearch(column, filter.min, filter.max);
+    }
+    if (filter.type === "daterange") {
+      return this._buildDateRangeSearch(column, filter.min, filter.max);
     }
     throw new Error(`Unknown filter type: ${filter.type}`);
+  }
+
+  /**
+   * Builds a date range search, like {@link ClientDataSource#_buildNumericRangeSearch} but comparing ISO dates (YYYY-MM-DD),
+   * which order correctly as strings. Cells that are not ISO dates (e.g. blank cells) are excluded while a bound is set.
+   * @param {Object} column - The column (data type instance) to filter.
+   * @param {string|null} min - The inclusive lower bound, or null for an open bound.
+   * @param {string|null} max - The inclusive upper bound, or null for an open bound.
+   * @returns {{value: string|Function, regex: boolean, key: string}} The column search. With no bounds, an empty search.
+   */
+  _buildDateRangeSearch(column, min, max) {
+    if (min === null && max === null) {
+      return { value: "", regex: false, key: "" };
+    }
+
+    const rangeSearch = (searchData, rowData) => {
+      const value = rowData[column.json_id];
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return false;
+      }
+      return (min === null || min <= value) && (max === null || value <= max);
+    };
+    rangeSearch.filterKey = JSON.stringify({ min: min, max: max });
+
+    return { value: rangeSearch, regex: false, key: rangeSearch.filterKey };
   }
 
   /**
@@ -205,14 +269,13 @@ class ClientDataSource extends DataSourceBase {
    * "|") or any contains match need a regex. No terms gives an empty search (no filter).
    * @param {Array<{value: string, contains: boolean}>} terms - The terms to match.
    * @returns {{value: string, regex: boolean}} The DataTables search value and whether it is a regex.
+   * Exact terms are anchored (^...$) so "D₄" does not also match "FZD₄".
    */
   _buildTextSearch(terms) {
     if (terms.length === 0) {
       return { value: "", regex: false };
     }
-    if (terms.length === 1 && !terms[0].contains) {
-      return { value: terms[0].value, regex: false };
-    }
+    // Note: a plain (non-regex) DataTables search is a substring match, so even a single exact term needs an anchored regex.
 
     /** Helper function to escape regex special characters in a value */    
     const escape = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -228,6 +291,30 @@ class ClientDataSource extends DataSourceBase {
   }
 
   /**
+   * Builds a text search for a list column that matches item by item, as the server does for JSON list columns: a row
+   * matches an exact term when one of its items equals it, and a contains term when one of its items contains it
+   * (case-insensitively). Terms never match across two items or the separator. Term values are normalised by the
+   * filters, and are compared with the items' normalised text.
+   * @param {Object} column - The list column to filter.
+   * @param {Array<{value: string, contains: boolean}>} terms - The terms to match, ORed.
+   * @returns {{value: string|Function, regex: boolean, key: string}} The column search. With no terms, an empty search.
+   */
+  _buildListTextSearch(column, terms) {
+    if (terms.length === 0) {
+      return { value: "", regex: false, key: "" };
+    }
+
+    const exact = new Set(terms.filter((term) => !term.contains).map((term) => String(term.value)));
+    const contains = terms.filter((term) => term.contains).map((term) => String(term.value).toLowerCase());
+
+    const listSearch = (searchData, rowData) => column.type.itemSearchTexts(rowData[column.json_id]).some((item) =>
+      exact.has(item) || contains.some((value) => item.toLowerCase().includes(value)));
+    listSearch.filterKey = JSON.stringify(terms);
+
+    return { value: listSearch, regex: false, key: listSearch.filterKey };
+  }
+
+  /**
    * Builds a range search. The range is a search function on the column, so clearing the column's search (e.g. the
    * clear filters button) also clears the range. Non-numeric cells (e.g. blank cells) are excluded while a bound is set.
    * @param {Object} column - The column (data type instance) to filter.
@@ -235,7 +322,7 @@ class ClientDataSource extends DataSourceBase {
    * @param {number|null} max - The upper bound, or null for an open bound.
    * @returns {{value: string|Function, regex: boolean, key: string}} The column search. With no bounds, an empty search.
    */
-  _buildRangeSearch(column, min, max) {
+  _buildNumericRangeSearch(column, min, max) {
     if (min === null && max === null) {
       return { value: "", regex: false, key: "" };
     }

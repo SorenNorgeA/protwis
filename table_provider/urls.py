@@ -1,6 +1,7 @@
 from django.conf.urls import url
 from django.views.decorators.cache import cache_page
-from table_provider.views import GpcrStructureStatisticsSummaryTable, PdbStructureSummaryTable, GpcrListSummaryTable, ConfigurationFactoryView
+from django.views.generic import TemplateView
+from table_provider.views import GpcrStructureBrowserSummaryTable, GpcrStructureStatisticsSummaryTable, PdbStructureSummaryTable, PhysiologicalLigandsSummaryTable, LigandComplexModelsSummaryTable, HomologyModelsSummaryTable, GpcrListSummaryTable, ConfigurationFactoryView
 
 
 def datatable_urls(path, view_class, name, cached_path=None):
@@ -29,6 +30,14 @@ urlpatterns = [
                     cached_path='structure_statistics_table_cached/gpcr'),
     *datatable_urls('pdb_data_table', PdbStructureSummaryTable, 'pdb_structure_table',
                     cached_path='pdb_data_table_cached'),
+    *datatable_urls('physiological_ligands_table', PhysiologicalLigandsSummaryTable, 'physiological_ligands_table',
+                    cached_path='physiological_ligands_table_cached'),
+    *datatable_urls('ligand_complex_models_table', LigandComplexModelsSummaryTable, 'ligand_complex_models_table',
+                    cached_path='ligand_complex_models_table_cached'),
+    *datatable_urls('structure_browser_table', GpcrStructureBrowserSummaryTable, 'structure_browser_table',
+                    cached_path='structure_browser_table_cached'),
+    *datatable_urls('homology_models_table', HomologyModelsSummaryTable, 'homology_models_table',
+                    cached_path='homology_models_table_cached'),
     *datatable_urls('gpcr_list_table', GpcrListSummaryTable, 'gpcr_list_table',
                     cached_path='gpcr_list_table_cached'),
 
