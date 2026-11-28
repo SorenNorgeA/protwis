@@ -153,7 +153,7 @@ const MODALITY_COLORS_FIXED = {
 };
 
 const SENSE_COLORS_FIXED = {
-  "Vision": "#ff7f00",
+  "Sight": "#ff7f00",
   "Taste": "#377eb8",
   "Olfaction": "#4daf4a",
   "Non-sensory": "#33a02c",

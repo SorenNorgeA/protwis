@@ -1025,7 +1025,7 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
     # human-only classification rows). Rows are in display order; repeated values in consecutive
     # rows are merged into one cell by the template (mergeConsecutiveCells).
     CLASSES_TABLE_DATA = [
-        {"code": "A", "name": "Rhodopsin", "species": "Yes", "non_sensory_share": "Majority", "sensory_function": "Vision & light-sensing (opsin receptors)"},
+        {"code": "A", "name": "Rhodopsin", "species": "Yes", "non_sensory_share": "Majority", "sensory_function": "Sight & light-sensing (opsin receptors)"},
         {"code": "B1", "name": "Secretin", "species": "Yes", "non_sensory_share": "All", "sensory_function": "-"},
         {"code": "B2", "name": "Adhesion", "species": "Yes", "non_sensory_share": "Majority", "sensory_function": "Hearing and vision development (ADGRV1), Touch (mechanosensation)"},
         {"code": "C", "name": "Glutamate", "species": "Yes", "non_sensory_share": "Majority", "sensory_function": "Sweet/umami taste (Taste 1 receptors)"},
@@ -1064,7 +1064,7 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
         {"sense": "Olfaction", "classes": "O1, O2", "families": "-"},
         {"sense": "Pheromone-sensing", "classes": "D1, D2, E, V1, V2", "families": "-"},
         {"sense": "Taste", "classes": "T2", "families": "Taste 1 receptors"},
-        {"sense": "Vision", "classes": "-", "families": "Opsin (sight) receptors"},
+        {"sense": "Sight", "classes": "-", "families": "Opsin (sight) receptors"},
         {"sense": "Non-sensory", "classes": "A, B1, B2, C, F", "families": "-"},
     ]
 

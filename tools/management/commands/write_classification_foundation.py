@@ -57,6 +57,9 @@ RECEPTOR_DECISIONS = OrderedDict([
     ('SMO', [LIPID]),
 ])
 
+# Renamed sense categories (old name in the receptor review workbook -> name in ClassificationV2)
+SENSE_RENAMES = {'Vision': 'Sight'}
+
 # Columns (1-based) shared by ClassificationV2.xlsx and Receptor_classification_v2.xlsx
 C_UNIPROT, C_GENE, C_FAMILY, C_MODALITY, C_MODALITY_ORDER, C_CATEGORY, C_CATEGORY_ORDER, C_CLASS, C_SENSE = range(1, 10)
 N_COLUMNS = 9
@@ -112,13 +115,19 @@ class Command(BaseCommand):
                 if row[C_MODALITY_ORDER - 1] == 1).items()):
             self.stdout.write('  order 1  %-16s %-28s %d' % (category, modality, count))
 
-    @staticmethod
-    def read_receptor_rows(path):
+    def read_receptor_rows(self, path):
         sheet = openpyxl.load_workbook(path, data_only=True)['Classification']
         rows = []
+        renamed = Counter()
         for values in sheet.iter_rows(min_row=2, max_col=N_COLUMNS, values_only=True):
             if values[C_UNIPROT - 1]:
-                rows.append(list(values))
+                row = list(values)
+                if row[C_SENSE - 1] in SENSE_RENAMES:
+                    renamed[row[C_SENSE - 1]] += 1
+                    row[C_SENSE - 1] = SENSE_RENAMES[row[C_SENSE - 1]]
+                rows.append(row)
+        for old, count in sorted(renamed.items()):
+            self.stdout.write('Sense %s -> %s: %d rows' % (old, SENSE_RENAMES[old], count))
         return rows
 
     def apply_decisions(self, rows):
