@@ -550,8 +550,34 @@ function initTargetTable(elementID) {
         $(scrollBody).trigger("scroll");
     });
 
+    // Species toggle: with "Human" selected, hide the receptors without a human ortholog (their row shows a
+    // non-human protein; its checkbox has data-human="No"). Redrawn when the species buttons change.
+    // Reads the checkbox from the row node: the cell's data is not its HTML string, as its data-sort attribute
+    // makes DataTables store it as an object ({display, @data-sort}).
+    if (!$.fn.dataTable.ext.search.some(function(fn) { return fn.name === "humanSpeciesTargetFilter"; })) {
+        $.fn.dataTable.ext.search.push(function humanSpeciesTargetFilter(settings, searchData, dataIndex) {
+            if (settings.nTable.id !== "uniprot_selection" || !humanSpeciesSelected()) {
+                return true;
+            }
+            var row = settings.aoData[dataIndex].nTr;
+            return !row || $(row).find("input[data-human]").attr("data-human") !== "No";
+        });
+    }
+    $(document).off("species-selection-changed.targetTable").on("species-selection-changed.targetTable", function() {
+        targetTable.draw();
+    });
+
     // Ready to draw the table
     targetTable.draw();
+}
+
+/**
+ * Whether the species filter buttons have "Human" selected (the default on target selection pages)
+ * @returns {boolean} true if the active species button is "Human"
+ */
+function humanSpeciesSelected() {
+    var active = $("div#filters-species a.btn.active")[0];
+    return !!active && active.innerText.trim() === "Human";
 }
 
 /**

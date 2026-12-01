@@ -1,4 +1,4 @@
-// Stacked class dots for ONE plot only: Levels & terms -> "Modality and Chemotype" -> Tree
+// Stacked class dots for ONE plot only: Levels & terms -> "Modality (high/low level)" -> Tree
 // (/classification/levels_and_terms, plot LevelsTerms:Chemotypes, built by
 // Classification_tree.build_levels_terms_tree_context). Not a general "outer dots" feature of
 // the classification tree -- tree.js only knows it as a named leaf decorator
@@ -42,12 +42,16 @@
     return edge;
   }
 
-  function drawLeafDots(leafNodes) {
+  function drawLeafDots(leafNodes, options) {
+    // A leaf pill (Leaf color toggle) sticks out leafBoxPadX past the label: start after it.
+    const pillPadX = (options && options.leafPills)
+      ? ((options.leafBoxPadX !== undefined) ? options.leafBoxPadX : 4)
+      : 0;
     leafNodes.each(function (d) {
       const keys = d.classKeys || [];
       if (!keys.length) return;
       const g = d3.select(this);
-      const firstX = labelOuterEdge(g.select("text").node()) + LABEL_GAP + DOT_R;
+      const firstX = labelOuterEdge(g.select("text").node()) + pillPadX + LABEL_GAP + DOT_R;
       keys.forEach(function (key, i) {
         g.append("circle")
           .attr("class", "chemotype-class-dot")

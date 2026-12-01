@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.cache import cache
 
 from common.class_colors import GPCR_CLASS_CODE_BY_SLUG_JSON, GPCR_CLASS_COLORS_JSON
+from common.modality_colors import MODALITY_HIGH_LEVEL_COLORS_JSON, MODALITY_LOW_LEVEL_COLORS_JSON
 from common.models import Citation
 
 def current_site(request):
@@ -57,9 +58,13 @@ def documentation_url(request):
     }
 
 def gpcr_class_colors(request):
+    """GPCR class colours (common/class_colors.py) and modality colours (common/modality_colors.py) as JSON, rendered
+    into window globals by home/base.html."""
     return {
         'gpcr_class_colors_json': GPCR_CLASS_COLORS_JSON,
         'gpcr_class_code_by_slug_json': GPCR_CLASS_CODE_BY_SLUG_JSON,
+        'gpcr_modality_low_colors_json': MODALITY_LOW_LEVEL_COLORS_JSON,
+        'gpcr_modality_high_colors_json': MODALITY_HIGH_LEVEL_COLORS_JSON,
     }
 
 def google_analytics(request):

@@ -1,0 +1,175 @@
+{% extends "home/base.html" %}
+{% load static %}
+
+{% block addon_css %}
+<link rel="stylesheet" href="{% static 'home/css/classification/tree.css' %}" type="text/css" />
+{% endblock %}
+
+{% block content %}
+<!-- Ligand classification figures: the physiological ligands of the human receptors by their classification
+     (classification/physiological_ligands_tree.py), drawn by static/home/js/classification/tree.js (bound to the
+     fixed ids below). The pills and buttons only choose which of the prepared plots tree.js shows (see the end). -->
+<div class="container">
+  <div class="row">
+    <div class="col-sm-10 col-sm-offset-1">
+      {% if tree_error %}
+        <div class="alert alert-danger"><strong>Error:</strong> {{ tree_error }}</div>
+      {% else %}
+        <ul class="nav nav-pills" id="pl_tree_pills" style="margin: 20px 0 12px;">
+          {% for tree in pl_trees %}
+          <li{% if tree.key == pl_default_tree %} class="active"{% endif %}><a href="#" data-pl-tree="{{ tree.key }}">{{ tree.label }}</a></li>
+          {% endfor %}
+        </ul>
+        <div style="font-size: 12px;">
+          <p>The physiological ligands of the human receptors by their classification (modality high and low level) and, where chosen, the receptor class.
+             <b>GtP principal</b>: the principal ligands as stated by the Guide to Pharmacology.
+             <b>Curated principal</b>: GtP's principal ligands, incl. those derived from its potency statements, plus our proposed principals and GtP's proposed ligands, as curated for the GPCR classification.
+             <b>All ligands</b>: every physiological ligand, offered for trees of up to {{ pl_max_leaves }} ligands.</p>
+          <p id="pl_tree_count"></p>
+          {% if pl_unclassified %}<p>Not shown, as they have no classification: {{ pl_unclassified }}.</p>{% endif %}
+        </div>
+        <div class="tree-toolbar" style="margin-bottom: 16px;">
+          <div>
+            <div class="tree-controls-label">Ligands</div>
+            <div class="btn-group" id="pl_tree_ligand_set_group">
+              {% for ligand_set in pl_ligand_sets %}
+              <button type="button" class="btn btn-sm {% if ligand_set.key == pl_default_ligand_set %}btn-primary active{% else %}btn-default{% endif %}" data-ligand-set="{{ ligand_set.key }}">{{ ligand_set.label }}</button>
+              {% endfor %}
+            </div>
+          </div>
+          <div id="pl_tree_class_control">
+            <button id="pl_tree_class_toggle" type="button" class="btn btn-primary btn-sm" aria-pressed="true">
+              Class level
+            </button>
+          </div>
+          <div>
+            <!-- tree.js wires this by id; leaf pills start on (TREE_UI.leafPills) -->
+            <button id="treeLeafColorToggle" type="button" class="btn btn-primary btn-sm" aria-pressed="true">
+              Leaf color
+            </button>
+          </div>
+          <div>
+            <div class="dropdown">
+              <button id="treeDownloadDropdownBtn" class="btn btn-primary btn-sm dropdown-toggle" type="button" data-toggle="dropdown">
+                <span class="glyphicon glyphicon-download"></span> Download <span class="caret"></span>
+              </button>
+              <div class="dropdown-menu">
+                <button id="download_svg_main" type="button" class="btn btn-primary btn-block">SVG</button>
+                <button id="download_png_main" type="button" class="btn btn-primary btn-block">PNG</button>
+              </div>
+            </div>
+          </div>
+          <!-- tree.js renders the plot selected here; the pills and buttons above set it -->
+          <select id="tree_selection" class="form-control input-sm" style="display:none;"></select>
+        </div>
+
+        <div class="plot-container">
+          <div id="tree_plot_title" class="plot-title"></div>
+          <div id="tree_plot_scroll_wrap" class="tree-plot-scroll">
+            <div id="tree_plot_main" class="tree_plot text-center"></div>
+            <div id="tree_plot_secondary" class="tree_plot text-center" style="display:none;"></div>
+          </div>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block addon_js %}
+{% if not tree_error %}
+<script src="{% static 'home/js/d3.min.js' %}"></script>
+<script>
+  window.CLASSIFICATION_TREE_DATA = {
+    treeSets: JSON.parse('{{ tree_sets|default:"{}"|escapejs }}'),
+    leafLabelLookup: JSON.parse('{{ tree_leaf_label_lookup|default:"{}"|escapejs }}'),
+    initialType: "{{ tree_initial_type|default:''|escapejs }}",
+    initialSelection: "{{ tree_initial_selection|default:''|escapejs }}",
+    lockedType: "{{ tree_locked_type|default:''|escapejs }}",
+    lockedSelection: "{{ tree_locked_selection|default:''|escapejs }}"
+  };
+</script>
+<script src="{% static 'home/js/classification/core.js' %}"></script>
+<script src="{% static 'home/js/gpcrome_svg_export.js' %}"></script>
+<script src="{% static 'home/js/classification/tree.js' %}"></script>
+<script type="application/json" id="plTreeControlsJson">{{ pl_tree_controls|default:"{}"|safe }}</script>
+<script>
+  // Tree pills, ligand set buttons and class level toggle together pick one of the prepared plots, keyed
+  // "tree|class or noclass|ligand set" (plot_key in classification/physiological_ligands_tree.py), and point
+  // tree.js's hidden selection at it.
+  (function () {
+    var controls = JSON.parse(document.getElementById('plTreeControlsJson').textContent || '{}');
+    if (!controls.trees) return;
+    var trees = {};
+    var state = { tree: controls.defaultTree, ligandSet: controls.defaultLigandSet, withClass: {} };
+    controls.trees.forEach(function (tree) {
+      trees[tree.key] = tree;
+      state.withClass[tree.key] = tree.class_default;
+    });
+
+    function plotKey(tree, withClass, ligandSet) {
+      return tree + '|' + (withClass ? 'class' : 'noclass') + '|' + ligandSet;
+    }
+
+    function update() {
+      var tree = trees[state.tree];
+      var withClass = tree.has_class && state.withClass[tree.key];
+      var counts = controls.counts[plotKey(tree.key, withClass, state.ligandSet)];
+      if (!counts || !counts.drawn) {    // e.g. "All ligands" of a tree too large to draw
+        state.ligandSet = controls.defaultLigandSet;
+        counts = controls.counts[plotKey(tree.key, withClass, state.ligandSet)];
+      }
+
+      $('#pl_tree_pills li').each(function () {
+        $(this).toggleClass('active', $(this).find('a').attr('data-pl-tree') === tree.key);
+      });
+
+      var tooLarge = '';
+      $('#pl_tree_ligand_set_group button').each(function () {
+        var ligandSet = this.getAttribute('data-ligand-set');
+        var setCounts = controls.counts[plotKey(tree.key, withClass, ligandSet)];
+        var available = !!(setCounts && setCounts.drawn);
+        var active = ligandSet === state.ligandSet;
+        this.disabled = !available;
+        $(this).toggleClass('btn-primary active', active).toggleClass('btn-default', !active);
+        if (!available && setCounts) {
+          tooLarge = ' ' + $(this).text().trim() + ': ' + setCounts.ligands + ' ligands, too many to draw as a tree here.';
+        }
+      });
+
+      $('#pl_tree_class_control').toggle(!!tree.has_class);
+      $('#pl_tree_class_toggle')
+        .toggleClass('btn-primary', !!withClass).toggleClass('btn-danger', !withClass)
+        .attr('aria-pressed', withClass ? 'true' : 'false');
+
+      var setLabel = $('#pl_tree_ligand_set_group button[data-ligand-set="' + state.ligandSet + '"]').text().trim();
+      $('#pl_tree_count').text(
+        setLabel + ', ' + tree.label + (withClass ? ' by class' : '') + ': ' + counts.ligands + ' ligands at ' +
+        counts.receptors + ' receptors.' + tooLarge);
+
+      var select = document.getElementById('tree_selection');
+      var key = plotKey(tree.key, withClass, state.ligandSet);
+      if (select && select.value !== key) {
+        select.value = key;
+        select.dispatchEvent(new Event('change'));
+      }
+    }
+
+    $('#pl_tree_pills').on('click', 'a[data-pl-tree]', function (event) {
+      event.preventDefault();
+      state.tree = this.getAttribute('data-pl-tree');
+      update();
+    });
+    $('#pl_tree_ligand_set_group').on('click', 'button[data-ligand-set]', function () {
+      state.ligandSet = this.getAttribute('data-ligand-set');
+      update();
+    });
+    $('#pl_tree_class_toggle').on('click', function () {
+      state.withClass[state.tree] = !state.withClass[state.tree];
+      update();
+    });
+    $(update);
+  })();
+</script>
+{% endif %}
+{% endblock %}

@@ -5,14 +5,16 @@
    classify_receptor_modality, the final rule-based decision), without its review columns, and with the curated
    decisions in RECEPTOR_DECISIONS applied on top. Loaded into ProteinFamilyClassification by
    build_classification_annotations ("Modality" = chemotype, "Modality category" = modality).
+   PATCH (temporary): the receptor families of the receptors in RECEPTOR_FAMILY_PATCHES (build command
+   patch_receptor_families, which moves them in the database) replace the ones from proteins_and_families.txt.
 2. gpcrdb_data/ligand_data/Physiological_ligand_classification.xlsx:
    - 'Classification': the per-ligand classification of the physiological ligands, keyed by GtP ligand ID (GPCRdb
      ligand ids change between builds). Taken from the 'Ligands' sheet of physiological_ligands_classification_v2.xlsx
      (export_physiological_ligands_classification). Loaded into LigandClassification.
    - 'Receptor ligands': the curated GtP status of each ligand at each receptor (Principal, Secondary, Proposed
      principal, ...), from Ligand_classification.xlsx (propose_ligand_classification), and whether GtP states that
-     status outright ("GtP explicit"; not for potency-derived statuses and our proposals). Loaded into
-     PhysiologicalLigandStatus.
+     status outright ("GtP explicit"; not for potency-derived statuses and our proposals), with the curated
+     decisions in STATUS_DECISIONS applied on top. Loaded into PhysiologicalLigandStatus.
    Both are loaded by build_ligand_classification.
 
 The existing ClassificationV2.xlsx is backed up once (to data/ligand_classification) and then rewritten in place, so
@@ -25,6 +27,8 @@ from django.core.management.base import BaseCommand, CommandError
 from build.management.commands.build_ligand_classification import (
     DEFAULT_FILENAME as LIGAND_CLASSIFICATION_XLSX, SHEET as LIGAND_SHEET, COL_GTP_ID, COL_LIGAND, COL_MODALITY,
     COL_CATEGORY, STATUS_SHEET, COL_UNIPROT, COL_SPECIES, COL_STATUS, COL_EXPLICIT, SPECIES_SUFFIX)
+# PATCH: remove with patch_receptor_families when proteins_and_families.txt is rebuilt as the source (early 2027)
+from build.management.commands.patch_receptor_families import RECEPTOR_FAMILY_PATCHES
 from tools.management.commands.annotate_physiological_ligand_status import DATA_DIR, SUGGESTED_FILL
 from tools.management.commands.classify_receptor_modality import (
     CLASSIFICATION_XLSX, OUTPUT_V2_XLSX as RECEPTOR_V2_XLSX)
@@ -48,13 +52,25 @@ LIPID = 'Small mol – Lipid'
 # Curated decisions on top of the rule-based Receptor_classification_v2.xlsx: UniProt name -> the receptor's
 # modalities in order (order 1 first). Each replaces all rows of that receptor.
 RECEPTOR_DECISIONS = OrderedDict([
-    # Proton receptors (family moved out of the orphans). Protons (H+) are monoatomic ions, as Ca2+ for CASR.
+    # Proton-sensing receptors. Protons (H+) are monoatomic ions, as Ca2+ for CASR.
     ('GPR4', [MONOATOMIC_ION]),
     ('GPR65', [MONOATOMIC_ION]),
     ('GPR68', [MONOATOMIC_ION]),
-    ('GP132', [MONOATOMIC_ION, LIPID]),    # keeps its lipid ligand (9-HODE) as the order-2 modality
-    # SMO moved to the oxysterol receptors: its ligands are sterols
+    # Also proton-sensing, though its family is the Class A orphans (RECEPTOR_FAMILY_PATCHES); keeps its lipid
+    # ligand (9-HODE) as the order-2 modality
+    ('GP132', [MONOATOMIC_ION, LIPID]),
+    # A Class F orphan until there is more evidence for an oxysterol receptor family (RECEPTOR_FAMILY_PATCHES); its
+    # ligands are sterols
     ('SMO', [LIPID]),
+])
+
+# Curated decisions on top of the statuses in Ligand_classification.xlsx: (UniProt name, GtP ligand ID) -> status,
+# applied to the receptor's rows of every species and marked not GtP explicit (our decision).
+STATUS_DECISIONS = OrderedDict([
+    # CASR is a monoatomic ion receptor: Ca2+ is its principal ligand, not D-tryptophan (a principal derived from a
+    # GtP potency statement)
+    (('CASR', 707), 'Principal'),    # Ca2+
+    (('CASR', 717), 'Secondary'),    # D-tryptophan
 ])
 
 # Renamed sense categories (old name in the receptor review workbook -> name in ClassificationV2)
@@ -92,10 +108,12 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         receptor_rows = self.read_receptor_rows(options['receptors'])
         receptor_rows = self.apply_decisions(receptor_rows)
+        receptor_rows = self.apply_family_patches(receptor_rows)
         self.check_receptor_rows(receptor_rows)
         ligand_rows = self.read_ligand_rows(options['ligands'])
         self.check_ligand_rows(ligand_rows, receptor_rows)
         status_rows = self.read_status_rows(options['statuses'])
+        status_rows = self.apply_status_decisions(status_rows)
         self.check_status_rows(status_rows, ligand_rows)
 
         if not os.path.exists(options['backup']):
@@ -171,6 +189,24 @@ class Command(BaseCommand):
                 '%d %s' % (order, modality) for order, modality in enumerate(RECEPTOR_DECISIONS[uniprot], start=1))))
         return result
 
+    def apply_family_patches(self, rows):
+        """PATCH (temporary): the receptor family of each receptor in RECEPTOR_FAMILY_PATCHES, as
+        patch_receptor_families sets it in the database (proteins_and_families.txt still has the old one)."""
+        missing = set(RECEPTOR_FAMILY_PATCHES) - {row[C_UNIPROT - 1] for row in rows}
+        if missing:
+            raise CommandError('RECEPTOR_FAMILY_PATCHES receptors not in the receptor file: %s' % sorted(missing))
+        changes = OrderedDict()
+        for row in rows:
+            uniprot = row[C_UNIPROT - 1]
+            if uniprot in RECEPTOR_FAMILY_PATCHES:
+                family = RECEPTOR_FAMILY_PATCHES[uniprot][1]
+                if row[C_FAMILY - 1] != family:
+                    changes[uniprot] = (row[C_FAMILY - 1], family)
+                row[C_FAMILY - 1] = family
+        for uniprot, (old, new) in changes.items():
+            self.stdout.write('Family patch %s: %s -> %s' % (uniprot, old, new))
+        return rows
+
     def check_receptor_rows(self, rows):
         """Every receptor has exactly one order-1 modality (its primary); later orders may tie (AGRG1 has two
         order-2 modalities in ClassificationV2)."""
@@ -241,6 +277,24 @@ class Command(BaseCommand):
             rows.append([row[columns[0]].value, row[columns[1]].value, int(gtp_id) if gtp_id.isdigit() else gtp_id,
                          row[columns[3]].value, status.value, 'No' if fill in not_explicit else 'Yes'])
         return sorted(rows, key=lambda row: (str(row[0]), str(row[1]), str(row[3]).lower()))
+
+    def apply_status_decisions(self, status_rows):
+        """Set the status of each (UniProt name, GtP ID) in STATUS_DECISIONS on its rows of every species, as not GtP
+        explicit."""
+        matched = set()
+        for row in status_rows:
+            key = (row[0], row[2])
+            if key not in STATUS_DECISIONS:
+                continue
+            matched.add(key)
+            self.stdout.write('Status decision %s %s (%s): %s -> %s' % (
+                row[0], row[3], row[1], row[4], STATUS_DECISIONS[key]))
+            row[4] = STATUS_DECISIONS[key]
+            row[5] = 'No'
+        missing = set(STATUS_DECISIONS) - matched
+        if missing:
+            raise CommandError('STATUS_DECISIONS pairs not in the status file: %s' % sorted(missing))
+        return status_rows
 
     @staticmethod
     def check_status_rows(status_rows, ligand_rows):

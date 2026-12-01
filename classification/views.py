@@ -1041,24 +1041,16 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
         {"code": "U", "name": "Unclassified", "species": "Yes", "non_sensory_share": "Unknown", "sensory_function": "Unknown"},
     ]
 
-    # Modality -> chemotype -> classes it occurs in (all species).
-    MODALITY_CHEMOTYPE_TABLE_DATA = [
-        {"ligand_group": "Ion receptors", "ligand_type": "Ion receptors", "classes": "A, C"},
-        {"ligand_group": "Polypeptide receptors", "ligand_type": "Peptide receptors", "classes": "A, B1, D1, D2, V2"},
-        {"ligand_group": "Polypeptide receptors", "ligand_type": "Protein receptors", "classes": "A, B2, F, V2"},
-        {"ligand_group": "Small molecule receptors", "ligand_type": "Aminergic receptors", "classes": "A"},
-        {"ligand_group": "Small molecule receptors", "ligand_type": "Lipid receptors", "classes": "A"},
-        {"ligand_group": "Small molecule receptors", "ligand_type": "Alicarboxylic acid receptors", "classes": "A"},
-        {"ligand_group": "Small molecule receptors", "ligand_type": "Amino acid receptors", "classes": "C"},
-        {"ligand_group": "Small molecule receptors", "ligand_type": "Melatonin receptors", "classes": "A"},
-        {"ligand_group": "Small molecule receptors", "ligand_type": "Nucleotide receptors", "classes": "A, E"},
-        {"ligand_group": "Small molecule receptors", "ligand_type": "Odorant receptors", "classes": "O1, O2"},
-        {"ligand_group": "Small molecule receptors", "ligand_type": "Pheromone receptors", "classes": "V1, (V2)"},
-        {"ligand_group": "Small molecule receptors", "ligand_type": "Retinal receptors", "classes": "A"},
-        {"ligand_group": "Small molecule receptors", "ligand_type": "Steroid receptors", "classes": "A"},
-        {"ligand_group": "Small molecule receptors", "ligand_type": "Tastant receptors", "classes": "C, T2"},
-        {"ligand_group": "Orphan receptors", "ligand_type": "Orphan receptors", "classes": "A, B2, C, O1, O2, U"},
-    ]
+    # Modality (high level) -> modality (low level) -> the classes it occurs in: built from the database
+    # classification (see _modality_table_rows), which covers human receptors only. The non-human classes are
+    # added from here, carried over from the earlier curated table and translated to the ClassificationV2 terms
+    # (D1/D2/V2 peptide and V2 protein pheromones; E cAMP and V2 small-molecule pheromones as "Small mol – Other";
+    # a parenthesised class is a minor one).
+    NON_HUMAN_MODALITY_CLASSES = {
+        "Peptide": ["D1", "D2", "V2"],
+        "Protein": ["V2"],
+        "Small mol – Other": ["E", "(V2)"],
+    }
 
     SENSE_TABLE_DATA = [
         {"sense": "Olfaction", "classes": "O1, O2", "families": "-"},
@@ -1110,16 +1102,75 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
             )
         ]
 
+        modality_rows = self._modality_table_rows(rows)
+
         # Serialize to JSON strings for template (using |safe filter)
         ctx["classes_rows"] = json.dumps(self.CLASSES_TABLE_DATA)
-        ctx["ligand_type_rows"] = json.dumps(self.MODALITY_CHEMOTYPE_TABLE_DATA)
+        ctx["ligand_type_rows"] = json.dumps(modality_rows)
         ctx["sense_rows"] = json.dumps(self.SENSE_TABLE_DATA)
         ctx["rf_rows"] = json.dumps(rf_rows)
         ctx.update(Classification_tree().build_levels_terms_tree_context(
-            chemotype_classes={row["ligand_type"]: row["classes"] for row in self.MODALITY_CHEMOTYPE_TABLE_DATA},
+            chemotype_classes={row["ligand_type"]: row["classes"] for row in modality_rows},
             class_order=[row["code"] for row in self.CLASSES_TABLE_DATA],
         ))
 
+        return ctx
+
+    def _modality_table_rows(self, rows):
+        """Rows of the Modality (high/low level) table: {ligand_group: high level, ligand_type: low level,
+        classes: "A, B1, D1, ..."}. A class counts when any of its receptors has the low-level modality, at any
+        order (the user's choice); the non-human classes come from NON_HUMAN_MODALITY_CLASSES. Ordered like the
+        trees: high level (Orphan last), then low level."""
+        class_order = [row["code"] for row in self.CLASSES_TABLE_DATA]
+
+        def class_sort_key(token):
+            key = token.strip("()")
+            return (class_order.index(key) if key in class_order else len(class_order), token)
+
+        classes = {}
+        for row in rows:
+            chemotype = (row["chemotype"] or "").strip()
+            if not chemotype:
+                continue
+            group = self._group_modality_label(row["modality"])
+            classes.setdefault((group, chemotype), set()).add(row["class_symbol"])
+        for (group, chemotype), tokens in classes.items():
+            tokens.update(self.NON_HUMAN_MODALITY_CLASSES.get(chemotype, []))
+
+        group_order = [label for label in self.MODALITY_GROUP_LABELS if label != self.ORPHAN_MODALITY_GROUP_LABEL]
+        group_order.append(self.ORPHAN_MODALITY_GROUP_LABEL)
+        return [
+            {"ligand_group": group, "ligand_type": chemotype, "classes": ", ".join(sorted(tokens, key=class_sort_key))}
+            for (group, chemotype), tokens in sorted(
+                classes.items(),
+                key=lambda item: (group_order.index(item[0][0]) if item[0][0] in group_order else len(group_order),
+                                  item[0][1].lower()))
+        ]
+
+
+class LigandClassificationFigures(TemplateView):
+    """Ligand classification figures: trees of the physiological ligands of the human receptors by their
+    classification (classification/physiological_ligands_tree.py), drawn by tree.js as one PhysiologicalLigands
+    tree set; the page's pills and buttons pick the plot."""
+
+    template_name = "classification/LigandClassificationFigures.html"
+    TREE_TYPE = "PhysiologicalLigands"
+
+    def get_context_data(self, **kwargs):
+        # Imported here: the module imports this one (Classification_tree)
+        from classification.physiological_ligands_tree import physiological_ligand_trees
+        ctx = super().get_context_data(**kwargs)
+        try:
+            tree_set, tree_context = physiological_ligand_trees()
+        except Exception as error:
+            ctx["tree_error"] = "Error loading the physiological ligand classification: {}".format(error)
+            return ctx
+        tree_sets = {self.TREE_TYPE: tree_set}
+        ctx.update(tree_context)
+        ctx["tree_sets"] = json.dumps(tree_sets)
+        ctx["tree_leaf_label_lookup"] = "{}"
+        ctx.update(Classification_tree.build_selection_context(
+            tree_sets, self.TREE_TYPE, tree_context["pl_default_key"]))
         return ctx
 
 
@@ -1128,7 +1179,7 @@ class GPCRList(TemplateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx["page_title"] = "All GPCRs"
+        ctx["page_title"] = "All-GPCR list"
         # The table rows are served by table_provider (GpcrListSummaryTable) and loaded by the TableManager
         return ctx
 
@@ -1315,9 +1366,9 @@ class Classification_tree(ClassificationVisualizationMixin):
         share the page's single tree pane, which the page moves between its tabs):
         - "Chemotypes": Modality -> Chemotype (leaves), with stacked class dots after each label
           (packed per leaf in `class_order`; drawn by levels_terms_chemotype_dots.js) for the classes
-          in `chemotype_classes` -- the page's curated
-          "Found in classes" text per chemotype (e.g. "A, B1"), which includes non-human
-          classes. A chemotype missing there falls back to its DB classes.
+          in `chemotype_classes` -- the page's "Found in classes" text per chemotype (e.g.
+          "A, B1, D1"; from the DB plus the curated non-human classes, see
+          Classification._modality_table_rows). A chemotype missing there falls back to its DB classes.
         - "Families": Modality -> Chemotype -> Receptor family (leaves), each leaf carrying its
           class for a class-colored dot.
         - "ClassFamilies" (Receptor families tab): Class -> Receptor family (leaves), class-colored.
@@ -1411,8 +1462,8 @@ class Classification_tree(ClassificationVisualizationMixin):
         tree_sets = {
             "LevelsTerms": {
                 "options": [
-                    {"key": "Chemotypes", "label": "Modality and chemotype"},
-                    {"key": "Families", "label": "Modality and chemotype - family level"},
+                    {"key": "Chemotypes", "label": "Modality (high/low level)"},
+                    {"key": "Families", "label": "Modality (high/low level) - family level"},
                     {"key": "ClassFamilies", "label": "Class and receptor family"},
                 ],
                 "plots": {
@@ -1420,11 +1471,10 @@ class Classification_tree(ClassificationVisualizationMixin):
                         "tree": classification_db.d3_root(modality_chemotype_nodes),
                         "tree_options": dict(self.BASE_TREE_OPTIONS, colorMode="modality"),
                         "meta": {
-                            "title": "Modality and chemotype",
+                            "title": "Modality (high/low level)",
                             "liftClassLayer": False,
                             "collapseLabels": [],
                             "shortenLeaves": True,
-                            "leafPills": False,
                             # Depth 1 (modality) uses "ligandtype", the leaves (chemotype) "receptorfamily".
                             "fontSize": {"ligandtype": "11px", "receptorfamily": "11px"},
                             # Stacked class dots after each label: drawn only by this page's
@@ -1439,11 +1489,10 @@ class Classification_tree(ClassificationVisualizationMixin):
                         "tree": classification_db.d3_root(modality_nodes),
                         "tree_options": dict(self.BASE_TREE_OPTIONS, colorMode="modality"),
                         "meta": {
-                            "title": "Modality and chemotype - family level",
+                            "title": "Modality (high/low level) - family level",
                             "liftClassLayer": False,
                             "collapseLabels": [],
                             "leafDots": "class",
-                            "leafPills": False,  # the class dots already mark the leaves
                             "shortenLeaves": True,
                             "legendClassKeys": sorted(present, key=class_sort_key),
                         },
@@ -1460,7 +1509,6 @@ class Classification_tree(ClassificationVisualizationMixin):
                             # Cosmetic class dot per leaf; no legendClassKeys, so no dot legend --
                             # the class labels are already on the tree.
                             "leafDots": "class",
-                            "leafPills": False,
                         },
                     },
                 },

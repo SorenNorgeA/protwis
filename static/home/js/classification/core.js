@@ -41,47 +41,12 @@
   // Class-symbol -> color. Defined once in common/class_colors.py, exposed by home/base.html.
   const CLASS_COLORS = window.GPCR_CLASS_COLORS || {};
 
-  // 14-category chemotype colors (ColorBrewer Paired 12 + 2 extras). Shared verbatim
-  // between the wheel and the classification tree — keep in sync if changed.
-  const CHEMOTYPE_COLORS = {
-    "Adhesion receptors": "#1F77B4",
-    "Alicarboxylic acid receptors": "#AEC7E8",
-    "Aminergic receptors": "#FF6B6B",
-    "Amino acid receptors": "#98DF8A",
-    "Ion receptors": "#D62728",
-    "Lipid receptors": "#9467BD",
-    "Melatonin receptors": "#DBDB8D",
-    "Nucleotide receptors": "#9EDAE5",
-    "Orphan receptors": "#a0b8ba",
-    "Peptide receptors": "#2CA02C",
-    "Protein receptors": "#FF7F0E",
-    "Retinal receptors": "#FFBB78",
-    "Steroid receptors": "#E377C2",
-    "Tastant receptors": "#F7B6D2",
-    // ClassificationV2 chemotypes that are a rename of one above keep its colour. New groupings
-    // ("Small mol – Other", "Polysaccharide") use the fallback palette until the colour scheme is redone.
-    "Orphan": "#a0b8ba",
-    "Peptide": "#2CA02C",
-    "Protein": "#FF7F0E",
-    "Small mol – Amino acid": "#98DF8A",
-    "Small mol – Lipid": "#9467BD",
-    "Small mol – Monoamine": "#FF6B6B",
-    "Small mol – Monoatomic ion": "#D62728",
-  };
-
-  // Grouped-modality colors (the four MODALITY_GROUP_LABELS in classification/views.py).
-  const MODALITY_COLORS = {
-    // ClassificationV2 modality categories (Polysaccharide takes the retired Ion receptors colour)
-    "Small molecule": "#1f78b4",
-    "Polypeptide": "#2CA02C",
-    "Polysaccharide": "#D62728",
-    "Orphan": "#a0b8ba",
-    // legacy labels (old Classification.xlsx)
-    "Small molecule receptors": "#1f78b4",
-    "Polypeptide receptors": "#2CA02C",
-    "Ion receptors": "#D62728",
-    "Orphan receptors": "#a0b8ba",
-  };
+  // Modality colors, defined once in common/modality_colors.py and exposed by home/base.html:
+  // CHEMOTYPE_COLORS = modality (low level), the DB chemotype; MODALITY_COLORS = modality (high
+  // level), the DB modality (the four MODALITY_GROUP_LABELS in classification/views.py). Never
+  // re-add a copy here; unknown terms fall back to CHEMOTYPE_FALLBACK_PALETTE.
+  const CHEMOTYPE_COLORS = window.GPCR_MODALITY_LOW_COLORS || {};
+  const MODALITY_COLORS = window.GPCR_MODALITY_HIGH_COLORS || {};
 
   const CHEMOTYPE_FALLBACK_PALETTE = [
     "#a6cee3", "#1f78b4", "#b2df8a", "#33a02c", "#fb9a99", "#e31a1c",

@@ -1,11 +1,14 @@
-"""Tree tab of the physiological ligands page: the physiological ligands (human variants) of the human receptors by
-their classification. One tree per subset (TREES; All, Small molecule, Polypeptide, Peptide, Protein, Class A, Class C),
-some with an optional receptor class level, each for three ligand sets (LIGAND_SETS):
+"""Ligand classification figures page (/classification/ligand_figures, view
+classification.views.LigandClassificationFigures): the physiological ligands (human variants) of the human receptors
+by their classification. One tree per subset (TREES; All, Small molecule, Polypeptide, Peptide, Protein, Class A,
+Class C), some with an optional receptor class level (Peptide and Protein always by class), each for three ligand
+sets (LIGAND_SETS):
 - GtP principal: the principals GtP states outright (PhysiologicalLigandStatus.gtp_explicit);
-- Curated principal: every curated Principal (incl. those derived from GtP potency statements);
+- Curated principal: every curated principal (CURATED_STATUSES: incl. those derived from GtP potency statements, our
+  proposed principals and GtP's proposed ligands), so every human receptor has at least one;
 - All ligands: every physiological ligand, offered only where the tree stays readable (MAX_LEAVES).
 Principal comes from the curated GtP status, not Endogenous_GTP's, which misses most principal statements.
-Drawn by static/home/js/classification/tree.js, the same renderer and data format as the classification pages' trees.
+Drawn by static/home/js/classification/tree.js, the same renderer and data format as the other classification trees.
 """
 import json
 import re
@@ -17,11 +20,13 @@ from common.class_colors import GPCR_CLASS_CODE_BY_SLUG
 from common.tools import HTMLRemover
 from ligand.models import PhysiologicalLigandStatus
 
-TREE_TYPE = 'PhysiologicalLigands'
 SPECIES = 'Human'
 PRINCIPAL = 'Principal'
-# Trees above this many leaves get too crowded to read (the curated-principal "All" tree has ~150), so their
-# "All ligands" version is not offered
+# Statuses of the "Curated principal" set: the curated principals, our proposed principals (receptors without a
+# GtP principal) and GtP's proposed ligands (receptors with neither). The receptor classification uses the same.
+CURATED_STATUSES = {PRINCIPAL, 'Proposed principal', 'Proposed'}
+# Trees above this many leaves get too crowded to read, so their "All ligands" version is not offered (the
+# "Curated principal" trees are always drawn; the "All" one has ~220 leaves)
 MAX_LEAVES = 200
 
 # key -> (button label, phrase used in titles)
@@ -35,16 +40,16 @@ DEFAULT_LIGAND_SET = 'curated'
 # Levels: 'category' = modality category (Small molecule / Polypeptide), 'chemotype' = modality (Small mol – Lipid,
 # Peptide, ...), 'class' = class of the receptor the ligand acts at. filter: (level, value) the tree is about.
 # class_levels: the levels with the optional class level (None: no class option); class_default: shown first.
+# A tree never starts with the term it is about (its only top node): Peptide and Protein start at the class, and so
+# have no class option (without it only the ligands would be left), like Class A and C start below their class.
 TREES = OrderedDict([
     ('all', {'label': 'All', 'filter': None, 'levels': ['category', 'chemotype']}),
     ('small-molecule', {'label': 'Small molecule', 'filter': ('category', 'Small molecule'), 'levels': ['chemotype'],
                         'class_levels': ['class', 'chemotype'], 'class_default': False}),
     ('polypeptide', {'label': 'Polypeptide', 'filter': ('category', 'Polypeptide'), 'levels': ['chemotype'],
                      'class_levels': ['chemotype', 'class'], 'class_default': False}),
-    ('peptide', {'label': 'Peptide', 'filter': ('chemotype', 'Peptide'), 'levels': ['chemotype'],
-                 'class_levels': ['chemotype', 'class'], 'class_default': True}),
-    ('protein', {'label': 'Protein', 'filter': ('chemotype', 'Protein'), 'levels': ['chemotype'],
-                 'class_levels': ['chemotype', 'class'], 'class_default': True}),
+    ('peptide', {'label': 'Peptide', 'filter': ('chemotype', 'Peptide'), 'levels': ['class']}),
+    ('protein', {'label': 'Protein', 'filter': ('chemotype', 'Protein'), 'levels': ['class']}),
     ('class-a', {'label': 'Class A', 'filter': ('class', 'A'), 'levels': ['category', 'chemotype']}),
     ('class-c', {'label': 'Class C', 'filter': ('class', 'C'), 'levels': ['chemotype']}),
 ])
@@ -66,6 +71,7 @@ def ligand_label(name):
 
 
 def plot_key(tree, with_class, ligand_set):
+    """Plot key, "tree|class or noclass|ligand set" (the page's script builds the same keys)."""
     return '{}|{}|{}'.format(tree, 'class' if with_class else 'noclass', ligand_set)
 
 
@@ -82,10 +88,10 @@ def _ligand_rows():
         variant = SPECIES_VARIANT_RE.search(label)
         class_code = GPCR_CLASS_CODE_BY_SLUG.get((family_slug or '')[:3], 'U')
         sets = {'all'}
-        if status == PRINCIPAL:
+        if status in CURATED_STATUSES:
             sets.add('curated')
-            if explicit:
-                sets.add('gtp')
+        if status == PRINCIPAL and explicit:    # not GtP's explicit "Proposed" ligands
+            sets.add('gtp')
         rows.append({
             'label': SPECIES_VARIANT_RE.sub('', label),
             'other_species': bool(variant and variant.group(1) != SPECIES),
@@ -144,9 +150,10 @@ def _build_tree(rows, levels):
     return classification_db.d3_root(children), leaves
 
 
-def principal_ligand_tree_context():
-    """Template context: tree.js data (tree_sets JSON + initial selection), the page's tree controls (JSON with the
-    count of every tree/class/ligand-set combination) and the subtab and button lists."""
+def physiological_ligand_trees():
+    """(tree_set, context): tree_set = {'options', 'plots'}, the page's one tree.js tree set; context = the page's
+    template variables (pl_*): its controls as JSON (with the counts of every tree/class/ligand-set combination), the
+    pill and button lists and the default plot key."""
     rows = _ligand_rows()
     unclassified = sorted({row['label'] for row in rows if not row['category'] or not row['chemotype']})
     classified = [row for row in rows if row['category'] and row['chemotype']]
@@ -192,21 +199,17 @@ def principal_ligand_tree_context():
     trees = [{'key': tree, 'label': config['label'], 'has_class': bool(config.get('class_levels')),
               'class_default': bool(config.get('class_default'))} for tree, config in TREES.items()]
     ligand_sets = [{'key': key, 'label': label} for key, (label, _phrase) in LIGAND_SETS.items()]
-    default_key = plot_key(DEFAULT_TREE, TREES[DEFAULT_TREE].get('class_default', False), DEFAULT_LIGAND_SET)
-    tree_sets = {TREE_TYPE: {'options': options, 'plots': plots}}
     context = {
-        'tree_sets': json.dumps(tree_sets),
-        'tree_leaf_label_lookup': '{}',
-        'tree_controls': json.dumps({
+        'pl_tree_controls': json.dumps({
             'trees': trees, 'ligandSets': ligand_sets, 'counts': counts, 'maxLeaves': MAX_LEAVES,
             'defaultTree': DEFAULT_TREE, 'defaultLigandSet': DEFAULT_LIGAND_SET,
         }),
-        'tree_trees': trees,
-        'tree_ligand_sets': ligand_sets,
-        'tree_default_tree': DEFAULT_TREE,
-        'tree_default_ligand_set': DEFAULT_LIGAND_SET,
-        'tree_max_leaves': MAX_LEAVES,
-        'tree_unclassified': ', '.join(unclassified),
+        'pl_trees': trees,
+        'pl_ligand_sets': ligand_sets,
+        'pl_default_tree': DEFAULT_TREE,
+        'pl_default_ligand_set': DEFAULT_LIGAND_SET,
+        'pl_default_key': plot_key(DEFAULT_TREE, TREES[DEFAULT_TREE].get('class_default', False), DEFAULT_LIGAND_SET),
+        'pl_max_leaves': MAX_LEAVES,
+        'pl_unclassified': ', '.join(unclassified),
     }
-    context.update(Classification_tree.build_selection_context(tree_sets, TREE_TYPE, default_key))
-    return context
+    return {'options': options, 'plots': plots}, context

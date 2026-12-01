@@ -258,6 +258,8 @@ function SelectionSpeciesPredefined(species) {
         'type': 'GET',
         'success': function(data) {
             $("#filters-species").html(data);
+            // e.g. the target selection table hides non-human receptors under "Human" (targetselect_functions.js)
+            $(document).trigger("species-selection-changed");
         }
     });
 }

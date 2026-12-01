@@ -28,6 +28,7 @@ urlpatterns = [
         name='classification-gpcrbrowser',
     ),
     url(r'^levels_and_terms[/]?$', views.Classification.as_view(), name='classification-classification'),
+    url(r'^ligand_figures[/]?$', views.LigandClassificationFigures.as_view(), name='classification-ligand-figures'),
     url(r'^figures[/]?$', views.ClassificationVisualizationsLanding.as_view(), name='classification-visualizations'),
     url(
         r'^visualizations/class/(?P<class_key>[A-Za-z0-9]+)[/]?$',

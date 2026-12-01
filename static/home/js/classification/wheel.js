@@ -5,7 +5,7 @@
 // Prevent dropdown close on click inside
 $(document).on('click', '.dropdown-menu', function (e) { e.stopPropagation(); });
 
-const { normKey, fnv1a32, stableColorForKey, CLASS_COLORS: CLASS_COLORS_TREE, CHEMOTYPE_COLORS: CHEMOTYPE_COLORS_TREE, CHEMOTYPE_FALLBACK_PALETTE, getChemotypeColor } = window.ClassificationCore;
+const { normKey, fnv1a32, stableColorForKey, CLASS_COLORS: CLASS_COLORS_TREE, CHEMOTYPE_COLORS: CHEMOTYPE_COLORS_TREE, MODALITY_COLORS: MODALITY_COLORS_FIXED, CHEMOTYPE_FALLBACK_PALETTE, getChemotypeColor } = window.ClassificationCore;
 
 const WHEEL_DATA = window.CLASSIFICATION_WHEEL_DATA || {};
 const wheelData = {
@@ -136,22 +136,8 @@ const ODORANT_SENSES = extractUniqueCategories("odorant", "Sense");
 const CLASSIC_RECEPTOR_FAMILIES = extractUniqueCategories("classic", "Receptor family");
 const ODORANT_RECEPTOR_FAMILIES_DYNAMIC = extractUniqueCategories("odorant", "Receptor family");
 
-// Fixed palettes (curated)
-const MODALITY_COLORS_FIXED = {
-  // ClassificationV2 modality categories (Polysaccharide takes the retired Ion receptors colour)
-  "Small molecule": "#1f78b4",
-  "Polypeptide": "#2CA02C",
-  "Polysaccharide": "#D62728",
-  "Orphan": "#a0b8ba",
-  // legacy labels (old Classification.xlsx)
-  "Small molecule receptors": "#1f78b4",
-  "Polypeptide receptors": "#2CA02C",
-  "Peptide receptors": "#2CA02C",
-  "Protein receptors": "#FF7F0E",
-  "Ion receptors": "#D62728",
-  "Orphan receptors": "#a0b8ba",
-};
-
+// Fixed palettes (curated). Modality (high level) colors (MODALITY_COLORS_FIXED) come from
+// common/modality_colors.py via core.js.
 const SENSE_COLORS_FIXED = {
   "Sight": "#ff7f00",
   "Taste": "#377eb8",

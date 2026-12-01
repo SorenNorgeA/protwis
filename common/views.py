@@ -445,8 +445,9 @@ def getTargetTable():
             t['name'] = p.entry_name.split("_")[0]
             t['slug'] = p.family.slug
             t['class'] = p.family.parent.parent.parent.short().split(' ')[0]
-            t['ligandtype'] = p.family.parent.parent.short()
-            t['family'] = p.family.parent.short()
+            # Ligand type and family by their full names ("Aminergic receptors", "Dopamine receptors"), not short()
+            t['ligandtype'] = p.family.parent.parent.name
+            t['family'] = p.family.parent.name
             t['uniprot'] = p.entry_short()
             t['iuphar'] = p.family.name.replace("receptor", '').strip()
             if(p.genes.first()):

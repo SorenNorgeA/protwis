@@ -166,7 +166,9 @@ function custom_draw_tree(data, options, stacked_meta, centerLabel) {
     var branches = {};
     var branch_offset = 0;
     var thickness = options.depth + 1;
-    var leafLabelOffset = options.leafDots ? (LEAF_DOT_X + LEAF_DOT_R + 4) : 10;
+    // With leaf pills on, move the label out by the pill's padding too, so the pill clears the dot.
+    var leafPillPadX = options.leafPills ? ((options.leafBoxPadX !== undefined) ? options.leafBoxPadX : 4) : 0;
+    var leafLabelOffset = options.leafDots ? (LEAF_DOT_X + LEAF_DOT_R + 4 + leafPillPadX) : 10;
 
     // Scale factor to push intermediate branches closer to outer edge
     // Higher values push branches further out (closer to leaves)

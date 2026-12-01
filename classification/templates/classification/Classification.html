@@ -76,9 +76,9 @@
 
   <ul class="nav nav-tabs" role="tablist">
     <li class="active"><a href="#tab-classes" data-toggle="tab">GPCR classes</a></li>
-    <li><a href="#tab-ligand" data-toggle="tab">Modality and Chemotype</a></li>
-    <li><a href="#tab-sense" data-toggle="tab">Sense</a></li>
     <li><a href="#tab-families" data-toggle="tab">Receptor families</a></li>
+    <li><a href="#tab-ligand" data-toggle="tab">Modality</a></li>
+    <li><a href="#tab-sense" data-toggle="tab">Sense</a></li>
   </ul>
 
   <div class="tab-content">
@@ -104,7 +104,50 @@
       </div>
     </div>
 
-    <!-- ========== 2) MODALITY AND CHEMOTYPE (table + tree sub-tabs) ========== -->
+    <!-- ========== 2) RECEPTOR FAMILIES (table + tree sub-tabs) ========== -->
+    <div role="tabpanel" class="tab-pane" id="tab-families">
+      <div class="row rf-wrapper">
+        <div class="col-sm-10 col-sm-offset-1">
+
+          <ul class="nav nav-pills" role="tablist">
+            <li class="active"><a href="#rf-table" data-toggle="tab">Table</a></li>
+            <li><a href="#rf-tree" data-toggle="tab" data-tree-selection="ClassFamilies">Tree</a></li>
+          </ul>
+
+          <div class="tab-content" style="margin-top:15px;">
+            <div role="tabpanel" class="tab-pane active" id="rf-table">
+              <table id="rfTable" class="table table-bordered table-striped table-hover dt-center" width="100%">
+                <thead>
+                  <tr>
+                    <th>Class</th>
+                    <th>Receptor family</th>
+                    <th>Modality (high level)</th>
+                    <th>Modality (low level)</th>
+                    <th>Sense</th>
+                  </tr>
+                  <tr class="filter-row">
+                    <th data-dt-order="disable"></th>
+                    <th data-dt-order="disable"></th>
+                    <th data-dt-order="disable"></th>
+                    <th data-dt-order="disable"></th>
+                    <th data-dt-order="disable"></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+
+            <!-- Class -> Receptor family tree: hosts #levels_tree_content while this pill is shown -->
+            <div role="tabpanel" class="tab-pane" id="rf-tree"></div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== 3) MODALITY, HIGH AND LOW LEVEL (table + tree sub-tabs) ==========
+         High level = the DB's modality, low level = the DB's chemotype. -->
+
     <div role="tabpanel" class="tab-pane" id="tab-ligand">
       <div class="row ligand-wrapper">
         <div class="col-sm-10 col-sm-offset-1">
@@ -120,8 +163,8 @@
               <table id="ligandTypeTable" class="table table-bordered table-striped table-hover dt-center" width="100%">
                 <thead>
                   <tr>
-                    <th>Modality</th>
-                    <th>Chemotype</th>
+                    <th>Modality (high level)</th>
+                    <th>Modality (low level)</th>
                     <th>Found in classes</th>
                   </tr>
                   <!-- optional filter row – hook your NorgesDTFilterBuilder here -->
@@ -135,7 +178,7 @@
               </table>
             </div>
 
-            <!-- Modality -> Chemotype (-> Receptor family) trees (static/home/js/classification/tree.js).
+            <!-- Modality high level -> low level (-> Receptor family) trees (static/home/js/classification/tree.js).
                  #levels_tree_content is the page's single tree pane: tree.js is bound to its fixed
                  ids, so the Tree pills move it into whichever tab's pane they show (see below). -->
             <div role="tabpanel" class="tab-pane" id="mc-tree">
@@ -145,7 +188,11 @@
                   <strong>Error:</strong> {{ tree_error }}
                 </div>
               {% else %}
-                <div class="tree-toolbar" style="margin-bottom: 16px;">
+                <div class="tree-toolbar" style="display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
+                  <!-- tree.js wires this by id; leaf pills start on (TREE_UI.leafPills) -->
+                  <button id="treeLeafColorToggle" type="button" class="btn btn-primary btn-sm" aria-pressed="true">
+                    Leaf color
+                  </button>
                   <div class="dropdown">
                     <button id="treeDownloadDropdownBtn" class="btn btn-primary btn-sm dropdown-toggle" type="button" data-toggle="dropdown">
                       <span class="glyphicon glyphicon-download"></span> Download <span class="caret"></span>
@@ -174,7 +221,7 @@
       </div>
     </div>
 
-    <!-- ========== 3) SENSE (Static table) ========== -->
+    <!-- ========== 4) SENSE (Static table) ========== -->
     <div role="tabpanel" class="tab-pane" id="tab-sense">
       <div class="row class-wrapper">
         <div class="col-sm-10 col-sm-offset-1">
@@ -188,47 +235,6 @@
             </thead>
             <tbody></tbody>
           </table>
-        </div>
-      </div>
-    </div>
-
-    <!-- ========== 4) RECEPTOR FAMILIES (table + tree sub-tabs) ========== -->
-    <div role="tabpanel" class="tab-pane" id="tab-families">
-      <div class="row rf-wrapper">
-        <div class="col-sm-10 col-sm-offset-1">
-
-          <ul class="nav nav-pills" role="tablist">
-            <li class="active"><a href="#rf-table" data-toggle="tab">Table</a></li>
-            <li><a href="#rf-tree" data-toggle="tab" data-tree-selection="ClassFamilies">Tree</a></li>
-          </ul>
-
-          <div class="tab-content" style="margin-top:15px;">
-            <div role="tabpanel" class="tab-pane active" id="rf-table">
-              <table id="rfTable" class="table table-bordered table-striped table-hover dt-center" width="100%">
-                <thead>
-                  <tr>
-                    <th>Receptor family</th>
-                    <th>Class</th>
-                    <th>Modality</th>
-                    <th>Chemotype</th>
-                    <th>Sense</th>
-                  </tr>
-                  <tr class="filter-row">
-                    <th data-dt-order="disable"></th>
-                    <th data-dt-order="disable"></th>
-                    <th data-dt-order="disable"></th>
-                    <th data-dt-order="disable"></th>
-                    <th data-dt-order="disable"></th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
-
-            <!-- Class -> Receptor family tree: hosts #levels_tree_content while this pill is shown -->
-            <div role="tabpanel" class="tab-pane" id="rf-tree"></div>
-          </div>
-
         </div>
       </div>
     </div>
@@ -377,11 +383,11 @@
     var ltDT = $('#ligandTypeTable').DataTable({
       data: ligandTypeRows,
       columns: [
-        { data: 'ligand_group' },  // Modality (moved first)
-        { data: 'ligand_type' },   // Chemotype
+        { data: 'ligand_group' },  // Modality (high level)
+        { data: 'ligand_type' },   // Modality (low level)
         { data: 'classes' }
       ],
-      order: [],  // keep the curated row order until the user sorts
+      order: [],  // keep the server's row order (high level, then low level) until the user sorts
       paging:false, searching:true, ordering:true, info:false,
       autoWidth:false, orderCellsTop:true, dom:'t'
     });
@@ -482,8 +488,8 @@
     var rfDT = $('#rfTable').DataTable({
       data: rfRows,
       columns: [
-        { data: 'receptor_family' },
         { data: 'class_symbol' },
+        { data: 'receptor_family' },
         { data: 'modality' },
         { data: 'chemotype' },
         { data: 'sense' }            // Non-sensory, Olfaction, Taste, ..., Orphan
@@ -552,7 +558,7 @@
   });
 </script>
 
-{# Modality and Chemotype -> Tree sub-tab #}
+{# Modality (high/low level) and Receptor families -> Tree sub-tabs #}
 <script src="{% static 'home/js/d3.min.js' %}"></script>
 <script>
   window.CLASSIFICATION_TREE_DATA = {
@@ -568,25 +574,108 @@
 <script src="{% static 'home/js/gpcrome_svg_export.js' %}"></script>
 <script src="{% static 'home/js/classification/tree.js' %}"></script>
 <script src="{% static 'home/js/classification/levels_terms_chemotype_dots.js' %}"></script>
+<script type="application/json" id="plTreeControlsJson">{{ pl_tree_controls|default:"{}"|safe }}</script>
 <script>
-  // Tree pills (Modality and Chemotype tab, Receptor families tab) share the one tree pane:
-  // move #levels_tree_content into the pill's own pane, then point tree.js's (hidden) selection at
-  // the pill's plot. tree.js defers the render while the pane is still hidden.
-  function showTreeFor(pill) {
-    var host = document.querySelector(pill.getAttribute('href'));
+  // All tree tabs share the one tree pane: move #levels_tree_content into `host`, then point
+  // tree.js's (hidden) selection at the plot `selection`. tree.js defers the render while the pane
+  // is still hidden.
+  function showTree(host, selection) {
     var content = document.getElementById('levels_tree_content');
     if (host && content && content.parentNode !== host) host.appendChild(content);
     var sel = document.getElementById('tree_selection');
     if (!sel) return;
-    sel.value = pill.getAttribute('data-tree-selection');
+    sel.value = selection;
     sel.dispatchEvent(new Event('change'));
+  }
+
+  // Tree pills (Modality (high/low level) tab, Receptor families tab): the pill's own pane and plot.
+  function showTreeFor(pill) {
+    showTree(document.querySelector(pill.getAttribute('href')), pill.getAttribute('data-tree-selection'));
   }
   $('a[data-tree-selection]').on('show.bs.tab', function () { showTreeFor(this); });
 
-  // Switching top-level tabs doesn't fire the pills' events: if the shown tab's active pill is a
-  // Tree pill, its pane may have lost the tree to the other tab -- move it back.
+  // Physiological ligands tab: its tree pills, ligand set buttons and class level toggle together
+  // pick one of the prepared plots, keyed "tree|class or noclass|ligand set" (plot_key in
+  // classification/physiological_ligands_tree.py), drawn in #pl-tree. Only runs while the tab is
+  // shown, so it never takes the tree pane from the other tabs.
+  var physiologicalTree = (function () {
+    var controls = JSON.parse(document.getElementById('plTreeControlsJson').textContent || '{}');
+    if (!controls.trees) return null;
+    var trees = {};
+    var state = { tree: controls.defaultTree, ligandSet: controls.defaultLigandSet, withClass: {} };
+    controls.trees.forEach(function (tree) {
+      trees[tree.key] = tree;
+      state.withClass[tree.key] = tree.class_default;
+    });
+
+    function plotKey(tree, withClass, ligandSet) {
+      return tree + '|' + (withClass ? 'class' : 'noclass') + '|' + ligandSet;
+    }
+
+    function update() {
+      var tree = trees[state.tree];
+      var withClass = tree.has_class && state.withClass[tree.key];
+      var counts = controls.counts[plotKey(tree.key, withClass, state.ligandSet)];
+      if (!counts || !counts.drawn) {    // e.g. "All ligands" of a tree too large to draw
+        state.ligandSet = controls.defaultLigandSet;
+        counts = controls.counts[plotKey(tree.key, withClass, state.ligandSet)];
+      }
+
+      $('#pl_tree_pills li').each(function () {
+        $(this).toggleClass('active', $(this).find('a').attr('data-pl-tree') === tree.key);
+      });
+
+      var tooLarge = '';
+      $('#pl_tree_ligand_set_group button').each(function () {
+        var ligandSet = this.getAttribute('data-ligand-set');
+        var setCounts = controls.counts[plotKey(tree.key, withClass, ligandSet)];
+        var available = !!(setCounts && setCounts.drawn);
+        var active = ligandSet === state.ligandSet;
+        this.disabled = !available;
+        $(this).toggleClass('btn-primary active', active).toggleClass('btn-default', !active);
+        if (!available && setCounts) {
+          tooLarge = ' ' + $(this).text().trim() + ': ' + setCounts.ligands + ' ligands, too many to draw as a tree here.';
+        }
+      });
+
+      $('#pl_tree_class_control').toggle(!!tree.has_class);
+      $('#pl_tree_class_toggle')
+        .toggleClass('btn-primary', !!withClass).toggleClass('btn-danger', !withClass)
+        .attr('aria-pressed', withClass ? 'true' : 'false');
+
+      var setLabel = $('#pl_tree_ligand_set_group button[data-ligand-set="' + state.ligandSet + '"]').text().trim();
+      $('#pl_tree_count').text(
+        setLabel + ', ' + tree.label + (withClass ? ' by class' : '') + ': ' + counts.ligands + ' ligands at ' +
+        counts.receptors + ' receptors.' + tooLarge);
+
+      showTree(document.getElementById('pl-tree'), plotKey(tree.key, withClass, state.ligandSet));
+    }
+
+    $('#pl_tree_pills').on('click', 'a[data-pl-tree]', function (event) {
+      event.preventDefault();
+      state.tree = this.getAttribute('data-pl-tree');
+      update();
+    });
+    $('#pl_tree_ligand_set_group').on('click', 'button[data-ligand-set]', function () {
+      state.ligandSet = this.getAttribute('data-ligand-set');
+      update();
+    });
+    $('#pl_tree_class_toggle').on('click', function () {
+      state.withClass[state.tree] = !state.withClass[state.tree];
+      update();
+    });
+    return { show: update };
+  })();
+
+  // Switching top-level tabs doesn't fire the pills' events: if the shown tab draws a tree, its
+  // pane may have lost the tree to another tab -- move it back.
   $('.container > .nav-tabs a[data-toggle="tab"]').on('shown.bs.tab', function () {
-    var pill = $(this.getAttribute('href')).find('.nav-pills li.active a[data-tree-selection]').get(0);
+    var href = this.getAttribute('href');
+    if (href === '#tab-physiological') {
+      if (physiologicalTree) physiologicalTree.show();
+      return;
+    }
+    var pill = $(href).find('.nav-pills li.active a[data-tree-selection]').get(0);
     if (pill) showTreeFor(pill);
   });
 </script>

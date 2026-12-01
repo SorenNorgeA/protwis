@@ -84,10 +84,13 @@
 <script src="{% static 'flowplayer/flowplayer.overlay.min.js' %}"></script>
 <!-- the bootstrap vendor overlay wrapper -->
 <script src="{% static 'flowplayer/flowplayer.overlay.bootstrap.js' %}"></script>
-<!-- GPCR class colours: single source of truth is common/class_colors.py -->
+<!-- GPCR class colours: single source of truth is common/class_colors.py;
+     modality (low/high level) colours: common/modality_colors.py -->
 <script>
 window.GPCR_CLASS_COLORS = Object.freeze({{ gpcr_class_colors_json|default:'{}'|safe }});
 window.GPCR_CLASS_CODE_BY_SLUG = Object.freeze({{ gpcr_class_code_by_slug_json|default:'{}'|safe }});
+window.GPCR_MODALITY_LOW_COLORS = Object.freeze({{ gpcr_modality_low_colors_json|default:'{}'|safe }});
+window.GPCR_MODALITY_HIGH_COLORS = Object.freeze({{ gpcr_modality_high_colors_json|default:'{}'|safe }});
 window.gpcrClassColorForSlug = function (slug) {
   return window.GPCR_CLASS_COLORS[window.GPCR_CLASS_CODE_BY_SLUG[String(slug || '').slice(0, 3)]];
 };

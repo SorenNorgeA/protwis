@@ -777,30 +777,9 @@ $(function () {
     "Cl": (window.GPCR_CLASS_COLORS || {}).U
   });
 
-  const CHEMOTYPE_COLORS_TREE = {
-    "Adhesion receptors": "#1F77B4",
-    "Alicarboxylic acid receptors": "#AEC7E8",
-    "Aminergic receptors": "#FF6B6B",
-    "Amino acid receptors": "#98DF8A",
-    "Ion receptors": "#D62728",
-    "Lipid receptors": "#9467BD",
-    "Melatonin receptors": "#DBDB8D",
-    "Nucleotide receptors": "#9EDAE5",
-    "Orphan receptors": "#a0b8ba",
-    "Peptide receptors": "#2CA02C",
-    "Protein receptors": "#FF7F0E",
-    "Retinal receptors": "#FFBB78",
-    "Steroid receptors": "#E377C2",
-    "Tastant receptors": "#F7B6D2",
-    // ClassificationV2 chemotypes that are a rename of one above keep its colour (as in core.js)
-    "Orphan": "#a0b8ba",
-    "Peptide": "#2CA02C",
-    "Protein": "#FF7F0E",
-    "Small mol – Amino acid": "#98DF8A",
-    "Small mol – Lipid": "#9467BD",
-    "Small mol – Monoamine": "#FF6B6B",
-    "Small mol – Monoatomic ion": "#D62728",
-  };
+  // Modality (low level = DB chemotype, high level = DB modality) colors: defined once in
+  // common/modality_colors.py, exposed by home/base.html. Never re-add a copy here.
+  const CHEMOTYPE_COLORS_TREE = window.GPCR_MODALITY_LOW_COLORS || {};
 
   const CHEMOTYPE_FALLBACK_PALETTE = [
     "#a6cee3","#1f78b4","#b2df8a","#33a02c","#fb9a99","#e31a1c",
@@ -808,20 +787,7 @@ $(function () {
     "#66c2a5","#fc8d62"
   ];
 
-  const MODALITY_COLORS_FIXED = {
-    // ClassificationV2 modality categories (Polysaccharide takes the retired Ion receptors colour)
-    "Small molecule": "#1f78b4",
-    "Polypeptide": "#2CA02C",
-    "Polysaccharide": "#D62728",
-    "Orphan": "#a0b8ba",
-    // legacy labels (old Classification.xlsx)
-    "Small molecule receptors": "#1f78b4",
-    "Polypeptide receptors": "#2CA02C",
-    "Peptide receptors": "#2CA02C",
-    "Protein receptors": "#FF7F0E",
-    "Ion receptors": "#D62728",
-    "Orphan receptors": "#a0b8ba",
-  };
+  const MODALITY_COLORS_FIXED = window.GPCR_MODALITY_HIGH_COLORS || {};
 
   const SENSE_COLORS_FIXED = {
     "Sight": "#ff7f00",

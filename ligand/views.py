@@ -4314,21 +4314,6 @@ class ReferenceSelection(TemplateView):
         context = super().get_context_data(**kwargs)
         return context
 
-class PhysiologicalLigandsBrowser(TemplateView):
-    """Physiological ligands page: Table tab (TableManager, table_provider) and Tree tab (principal ligands of the
-    human receptors by classification, see ligand/physiological_ligands_tree.py)."""
-
-    template_name = 'endogenous_browser.html'
-
-    def get_context_data(self, **kwargs):
-        from ligand.physiological_ligands_tree import principal_ligand_tree_context
-        context = super().get_context_data(**kwargs)
-        try:
-            context.update(principal_ligand_tree_context())
-        except Exception as error:
-            context['tree_error'] = 'Error loading the ligand classification: {}'.format(error)
-        return context
-
 class PhysiologicalLigands(TemplateView):
 
     template_name = 'endogenous_browser.html'
