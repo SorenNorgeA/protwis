@@ -17,6 +17,13 @@ GPCR_CLASS_COLORS = {
     "V1": "#B8860B",
     "U": "#9e9e9e",
 }
+# The non-human classes of the GRAFS-SOFTV classes table (/classification/levels_and_terms). They have
+# no protein_family slug, so they're not in GPCR_CLASS_CODE_BY_SLUG. D2 and V2 share D1's and V1's colour.
+GPCR_CLASS_COLORS.update({
+    "D2": GPCR_CLASS_COLORS["D1"],
+    "E": "#556B2F",  # slime mold cAMP: dark slime green
+    "V2": GPCR_CLASS_COLORS["V1"],
+})
 
 # Class-level protein_family slug -> short class code. Exposed to JS as window.GPCR_CLASS_CODE_BY_SLUG.
 GPCR_CLASS_CODE_BY_SLUG = {

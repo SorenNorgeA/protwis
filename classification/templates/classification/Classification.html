@@ -75,6 +75,9 @@
   {% endif %}
 
   <ul class="nav nav-tabs" role="tablist">
+    {# === GRAPHICAL ABSTRACT (temporary; remove with static/home/js/classification/graphical_abstract.js, which also opens this tab on load) === #}
+    <li><a href="#tab-graphical-abstract" data-toggle="tab">Overview</a></li>
+    {# === /GRAPHICAL ABSTRACT === #}
     <li class="active"><a href="#tab-classes" data-toggle="tab">GPCR classes</a></li>
     <li><a href="#tab-families" data-toggle="tab">Receptor families</a></li>
     <li><a href="#tab-ligand" data-toggle="tab">Modality</a></li>
@@ -121,8 +124,8 @@
                   <tr>
                     <th>Class</th>
                     <th>Receptor family</th>
-                    <th>Modality (high level)</th>
-                    <th>Modality (low level)</th>
+                    <th>Modality (high)</th>
+                    <th>Modality (low)</th>
                     <th>Sense</th>
                   </tr>
                   <tr class="filter-row">
@@ -238,6 +241,50 @@
         </div>
       </div>
     </div>
+
+    {# === GRAPHICAL ABSTRACT (temporary; remove with static/home/js/classification/graphical_abstract.js) === #}
+    <div role="tabpanel" class="tab-pane" id="tab-graphical-abstract">
+      <style>
+        #ga_plot svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+      </style>
+      <div class="tree-toolbar" style="margin: 20px 0 16px;">
+        <div>
+          <div class="tree-controls-label">Version</div>
+          <div class="btn-group" id="ga_version_group">
+            <button type="button" class="btn btn-sm btn-primary active" data-value="simple">Simple</button>
+            <button type="button" class="btn btn-sm btn-default" data-value="detailed">Detailed</button>
+          </div>
+        </div>
+        <div>
+          <div class="tree-controls-label">Pill color</div>
+          <div class="btn-group" id="ga_coloring_group">
+            <button type="button" class="btn btn-sm btn-primary active" data-value="outline">Outline</button>
+            <button type="button" class="btn btn-sm btn-default" data-value="tinted">Tinted</button>
+            <button type="button" class="btn btn-sm btn-default" data-value="filled">Filled</button>
+          </div>
+        </div>
+        <div>
+          <div class="tree-controls-label">Tint opacity: <span id="ga_tint_value">50%</span></div>
+          <input id="ga_tint_slider" type="range" min="0" max="100" step="5" value="50" style="width: 140px; margin-bottom: 8px;" disabled>
+        </div>
+        <div>
+          <button id="ga_receptors_toggle" type="button" class="btn btn-sm btn-default" aria-pressed="false">Receptors</button>
+        </div>
+        <div>
+          <div class="tree-controls-label">Download</div>
+          <div class="btn-group">
+            <button id="ga_download_svg" type="button" class="btn btn-primary btn-sm">
+              <span class="glyphicon glyphicon-download"></span> SVG
+            </button>
+            <button id="ga_download_png" type="button" class="btn btn-primary btn-sm">
+              <span class="glyphicon glyphicon-download"></span> PNG
+            </button>
+          </div>
+        </div>
+      </div>
+      <div id="ga_plot" data-receptors-url="{% url 'gpcr_list_table_cached' %}"></div>
+    </div>
+    {# === /GRAPHICAL ABSTRACT === #}
 
   </div><!-- /.tab-content -->
 </div><!-- /.container -->
@@ -574,6 +621,9 @@
 <script src="{% static 'home/js/gpcrome_svg_export.js' %}"></script>
 <script src="{% static 'home/js/classification/tree.js' %}"></script>
 <script src="{% static 'home/js/classification/levels_terms_chemotype_dots.js' %}"></script>
+{# === GRAPHICAL ABSTRACT (temporary; remove with static/home/js/classification/graphical_abstract.js) === #}
+<script src="{% static 'home/js/classification/graphical_abstract.js' %}"></script>
+{# === /GRAPHICAL ABSTRACT === #}
 <script type="application/json" id="plTreeControlsJson">{{ pl_tree_controls|default:"{}"|safe }}</script>
 <script>
   // All tree tabs share the one tree pane: move #levels_tree_content into `host`, then point
