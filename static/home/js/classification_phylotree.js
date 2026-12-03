@@ -616,7 +616,12 @@
   }
 
   function sentenceCaseFragment(value) {
-    var raw = String(value || "").trim().toLowerCase();
+    var trimmed = String(value || "").trim();
+    // Starting with a name such as "GCR1-like": keep the DB's casing (not "Gcr1-like")
+    if (/^[A-Za-z]+[0-9]/.test(trimmed)) {
+      return trimmed;
+    }
+    var raw = trimmed.toLowerCase();
     return raw.replace(/([A-Za-z])/, function(match) {
       return match.toUpperCase();
     });

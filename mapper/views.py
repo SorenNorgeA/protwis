@@ -4,7 +4,7 @@ from django.core.cache import cache
 from django.views.generic import TemplateView, View
 from protein.models import Protein, ProteinFamily
 from classification.models import ClusterCoord
-from common.class_colors import class_color_for_slug
+from common.class_colors import GPCR_CLASS_CODE_BY_SLUG, class_code_sort_key, class_color_for_slug
 
 import json
 from copy import deepcopy
@@ -93,18 +93,11 @@ class DataMapperHome(TemplateView):
     # Keyed by class slug, never by display name: class names get renamed between data releases
     # (e.g. "Class V (Vomeronasal)" -> "Class V1 (Vomeronasal)"), which used to silently drop the
     # whole class from the wheel. The name -> code map is built from the live families instead.
-    _GPCROME_CLASS_CODE_BY_SLUG = {
-        "001": "A",
-        "002": "B1",
-        "003": "B2",
-        "004": "C",
-        "006": "F",
-        "007": "O1",
-        "008": "O2",
-        "009": "T2",
-        "010": "V1",
-        "011": "U",
-    }
+    # The shared slug map (common/class_colors.py); a class must also be given a circle in
+    # _bucket_classic_circles, or the wheel leaves it out.
+    _GPCROME_CLASS_CODE_BY_SLUG = GPCR_CLASS_CODE_BY_SLUG
+    # The small classes share the innermost circle, drawn in display order (alphabetical, U last)
+    _CIRCLE_5_CLASSES = ("G", "L", "T2", "V1", "U")
 
     @staticmethod
     def _load_gpcrome_query_data(filters):
@@ -140,7 +133,12 @@ class DataMapperHome(TemplateView):
         datatree = {}
         slug_to_name = {fam.slug: fam.name for fam in families}
 
-        for item in families:
+        # Walk parents before children (slug order). A family's own pass adds an empty name key,
+        # its first child adds the slug key, and convert_keys keeps whichever came later. Id order
+        # does not guarantee this: patch_receptor_families moves a receptor's leaf (keeping its id)
+        # under families created after it, and the wheel then lost the whole branch (all Class A
+        # orphans after the GPR132 move, SMO, Classes G and L).
+        for item in sorted(families, key=lambda fam: fam.slug):
             slug_parts = item.slug.split('_')
             current_level = datatree
 
@@ -247,8 +245,14 @@ class DataMapperHome(TemplateView):
             elif renamed_class in ("C", "F"):
                 GPCRome_dict["Circle_4"].setdefault(renamed_class, {}).update(ligand_types)
 
-            elif renamed_class in ("T2", "V1", "U"):
+            elif renamed_class in DataMapperHome._CIRCLE_5_CLASSES:
                 GPCRome_dict["Circle_5"].setdefault(renamed_class, {}).update(ligand_types)
+
+        # A circle draws its classes in key order; the classes arrive in family id order, which puts
+        # the patched-in classes G and L (slugs 012/013) after Unclassified
+        GPCRome_dict["Circle_5"] = dict(
+            sorted(GPCRome_dict["Circle_5"].items(), key=lambda item: class_code_sort_key(item[0]))
+        )
 
         # Remove the ligand type layer
         for circle in GPCRome_dict:
@@ -345,7 +349,7 @@ class DataMapperHome(TemplateView):
         # e.g. Classic + Odorant back-to-back) -- a week-long cache is the same low-ceremony pattern
         # already used elsewhere in this codebase for slow-changing reference lookups. Bump the
         # "v1" suffix if the skeleton shape ever changes, as a manual invalidation lever.
-        cache_key = f"gpcrome_data_structure_v4_{data_type}"
+        cache_key = f"gpcrome_data_structure_v5_{data_type}"
         cached = cache.get(cache_key)
         if cached is not None:
             return deepcopy(cached)  # callers mutate the returned dict in place -- never hand out the cached object itself

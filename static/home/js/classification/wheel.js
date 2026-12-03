@@ -167,6 +167,8 @@ const coloringSchemes = {
     "B2": CLASS_COLORS_TREE["B2"],
     "C": CLASS_COLORS_TREE["C"],
     "F": CLASS_COLORS_TREE["F"],
+    "G": CLASS_COLORS_TREE["G"],
+    "L": CLASS_COLORS_TREE["L"],
     "T2": CLASS_COLORS_TREE["T2"],
     "V1": CLASS_COLORS_TREE["V1"],
     "U": CLASS_COLORS_TREE["U"],

@@ -59,19 +59,31 @@ class ClassificationVisualizationMixin:
     }
     # Alphabetical by symbol -- the general ordering rule for every class listing/dropdown/table
     # in this app -- with "U" (Unclassified) always forced last, never sorted in alphabetically.
+    # G and L (slugs 012/013) are created in the live database by patch_receptor_families (PATCH,
+    # until the early-2027 rebuild of proteins_and_families.txt renumbers the class slugs).
     CLASS_VISUALIZATION_CONFIG = OrderedDict([
         ("A", {"label": "Class A", "title": "Class A (Rhodopsin)", "slug": "001"}),
         ("B1", {"label": "Class B1", "title": "Class B1 (Secretin)", "slug": "002"}),
         ("B2", {"label": "Class B2", "title": "Class B2 (Adhesion)", "slug": "003"}),
         ("C", {"label": "Class C", "title": "Class C (Glutamate)", "slug": "004"}),
         ("F", {"label": "Class F", "title": "Class F (Frizzled)", "slug": "006"}),
+        ("G", {"label": "Class G", "title": "Class G (GCR1-like)", "slug": "012"}),
+        ("L", {"label": "Class L", "title": "Class L (Levodopa)", "slug": "013"}),
         ("O1", {"label": "Class O1", "title": "Class O1 (Olfactory/pleiotropic 1)", "slug": "007"}),
         ("O2", {"label": "Class O2", "title": "Class O2 (Olfactory/pleiotropic 2)", "slug": "008"}),
         ("T2", {"label": "Class T2", "title": "Class T2 (Taste 2)", "slug": "009"}),
         ("V1", {"label": "Class V1", "title": "Class V1 (Vomeronasal)", "slug": "010"}),
         ("U", {"label": "Unclassified", "title": "Unclassified", "slug": "011"}),
     ])
-    TREE_DISABLED_CLASS_KEYS = {"U"}
+    # Receptors left out of every classification tree (Class, Modality and Chemotype tabs)
+    TREE_EXCLUDED_CLASS_KEYS = {"U"}
+    # Classes without a Class tree of their own (their receptors can still be in the other trees):
+    # Unclassified, and the classes of a single receptor
+    NO_CLASS_TREE_KEYS = {"U", "G", "L"}
+    SINGLE_RECEPTOR_CLASS_KEYS = {"G", "L"}
+    # Classes whose Cluster tab uses the global t-SNE coordinates, filtered to the class: they have no
+    # class-level ones (build_clustercoord finds no within-class receptor pairs for them)
+    CLUSTER_GLOBAL_FALLBACK_CLASS_KEYS = {"U", "G", "L"}
     # Chemotypes that don't make sense as a standalone Chemotype-tab dataset (legacy label).
     TREE_EXCLUDED_CHEMOTYPES = {"odorant receptors"}
     # Receptors left out of the chemotype trees by sense: the ~400 olfactory receptors, which in the
@@ -107,7 +119,7 @@ class ClassificationVisualizationMixin:
         config = dict(cls.CLASS_VISUALIZATION_CONFIG[key])
         config["key"] = key
         config["group_key"] = cls.class_group_key(key)
-        config["has_tree"] = key not in cls.TREE_DISABLED_CLASS_KEYS
+        config["has_tree"] = key not in cls.NO_CLASS_TREE_KEYS
         return config
 
     @classmethod
@@ -127,9 +139,10 @@ class ClassificationVisualizationMixin:
 
     @classmethod
     def tree_class_keys(cls):
-        """Ordered class keys eligible for classification trees -- single source of truth for
-        all three tabs (Class / Modality / Chemotype)."""
-        return [key for key in cls.CLASS_VISUALIZATION_CONFIG if key not in cls.TREE_DISABLED_CLASS_KEYS]
+        """Ordered class keys whose receptors are in the classification trees -- single source of
+        truth for all three tabs (Class / Modality / Chemotype). The Class tab also leaves out
+        NO_CLASS_TREE_KEYS."""
+        return [key for key in cls.CLASS_VISUALIZATION_CONFIG if key not in cls.TREE_EXCLUDED_CLASS_KEYS]
 
     @classmethod
     def class_slug_to_key_map(cls):
@@ -935,6 +948,8 @@ class ClassificationVisualizationDetail(ClassificationVisualizationMixin, Templa
                     locked=True,
                 ))
             ctx.update(tree_ctx)
+        elif class_key in self.SINGLE_RECEPTOR_CLASS_KEYS:
+            ctx["tree_note"] = "This class has a single receptor, so there is no classification tree."
         else:
             ctx["tree_note"] = (
                 "Due to the unclassified nature of these receptors, a classification tree is unavailable."
@@ -1033,6 +1048,8 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
         {"code": "D2", "name": "Fungal pheromone 2", "species": "Fungi", "non_sensory_share": "-", "sensory_function": "Pheromone-sensing"},
         {"code": "E", "name": "Slime mold cAMP", "species": "Slime molds, amoebas", "non_sensory_share": "-", "sensory_function": "Pheromone-sensing (cAMP, in chemotaxis)"},
         {"code": "F", "name": "Frizzled", "species": "Yes", "non_sensory_share": "All", "sensory_function": "-"},
+        {"code": "G", "name": "GCR1-like", "species": "Yes", "non_sensory_share": "Unknown", "sensory_function": "Unknown"},
+        {"code": "L", "name": "Levodopa", "species": "Yes", "non_sensory_share": "Unknown", "sensory_function": "Unknown"},
         {"code": "O1", "name": "Olfactory/pleiotropic 1", "species": "Yes", "non_sensory_share": "Minority", "sensory_function": "Olfaction"},
         {"code": "O2", "name": "Olfactory/pleiotropic 2", "species": "Yes", "non_sensory_share": "Minority", "sensory_function": "Olfaction"},
         {"code": "T2", "name": "Taste 2/pleiotropic", "species": "Yes", "non_sensory_share": "Minority", "sensory_function": "Bitter taste"},
@@ -1257,6 +1274,8 @@ class Classification_tree(ClassificationVisualizationMixin):
             by_class.setdefault(row["class_key"], []).append(row)
 
         for class_key in allowed_keys:  # iteration order == CLASS_VISUALIZATION_CONFIG order
+            if class_key in self.NO_CLASS_TREE_KEYS:
+                continue  # e.g. a single-receptor class: in the Modality/Chemotype trees only
             class_rows = by_class.get(class_key)
             if not class_rows:
                 continue  # class has no annotation rows yet (e.g. Class V1 until it's populated)
@@ -1626,6 +1645,8 @@ class ClassSimilarityDataMixin:
         "Class B2 (Adhesion)",
         "Class C (Glutamate)",
         "Class F (Frizzled)",
+        "Class G (GCR1-like)",
+        "Class L (Levodopa)",
         "Class O1 (Olfactory/pleiotropic 1)",
         "Class O2 (Olfactory/pleiotropic 2)",
         "Class T2 (Taste 2)",
@@ -1640,6 +1661,8 @@ class ClassSimilarityDataMixin:
         "Class B2 (Adhesion)": "003",
         "Class C (Glutamate)": "004",
         "Class F (Frizzled)":  "006",
+        "Class G (GCR1-like)": "012",
+        "Class L (Levodopa)": "013",
         "Class O1 (Olfactory/pleiotropic 1)": "007",
         "Class O2 (Olfactory/pleiotropic 2)": "008",
         "Class T2 (Taste 2)": "009",
@@ -1653,6 +1676,8 @@ class ClassSimilarityDataMixin:
         "Class B2 (Adhesion)": "B2",
         "Class C (Glutamate)": "C",
         "Class F (Frizzled)": "F",
+        "Class G (GCR1-like)": "G",
+        "Class L (Levodopa)": "L",
         "Class O1 (Olfactory/pleiotropic 1)": "O1",
         "Class O2 (Olfactory/pleiotropic 2)": "O2",
         "Class T2 (Taste 2)": "T2",
@@ -1662,7 +1687,7 @@ class ClassSimilarityDataMixin:
 
     CLASS_COLOR_BY_SYMBOL = GPCR_CLASS_COLORS
 
-    CLASS_CLUSTER_PAYLOAD_CACHE_KEY = "classclustertree:payload:v14"
+    CLASS_CLUSTER_PAYLOAD_CACHE_KEY = "classclustertree:payload:v15"
     CLASS_CLUSTER_PAYLOAD_CACHE_TIMEOUT = 60 * 60 * 24
     CLASS_CLUSTER_PAYLOAD_VERSION = 3
     CLASS_CLUSTER_DATASET_KEY = "superfamily"
@@ -1931,16 +1956,15 @@ class CrossClassSimilarity(ClassSimilarityDataMixin):
     matrix data to whichever Detail page inlines the matrix content.
     """
 
-    # Five single-protein “Unclassified” items as separate groups (display order)
-    SINGLE_PROTEIN_LABELS = ["GPR107", "GPR137", "TPRA1", "GPR143", "GPR157"]
+    # The single-protein “Unclassified” items as separate groups (display order). GPR143 and
+    # GPR157 left Unclassified for the classes L and G (patch_receptor_families).
+    SINGLE_PROTEIN_LABELS = ["GPR107", "GPR137", "TPRA1"]
 
     # Exact entry_name per label (case-insensitive)
     SINGLE_PROTEIN_ENTRYNAMES = {
         "GPR107": "gp107_human",
         "GPR137": "g137a_human",
         "TPRA1":  "tpra1_human",
-        "GPR143": "gp143_human",
-        "GPR157": "gp157_human",
     }
 
     # ---------- helpers ----------
@@ -2043,7 +2067,7 @@ class CrossClassSimilarity(ClassSimilarityDataMixin):
         }
         allowed_class_ids = list(name_to_famid.values())
 
-        # 3) Resolve the 5 unclassified singles
+        # 3) Resolve the unclassified singles
         resolved_singles = self._resolve_single_proteins()
         unclassified_name_to_protein = {}
         for lab in self.SINGLE_PROTEIN_LABELS:
@@ -3608,7 +3632,7 @@ class StructureSim(ClassificationVisualizationMixin, TemplateView):
             .order_by('protein__entry_name')
         )
         fallback_class_key = self.class_key_from_group_key(group_key)
-        if fallback_class_key == "U" and not rows.exists():
+        if fallback_class_key in self.CLUSTER_GLOBAL_FALLBACK_CLASS_KEYS and not rows.exists():
             rows = (
                 ClusterCoord.objects
                 .filter(
@@ -3703,7 +3727,7 @@ class StructureSim(ClassificationVisualizationMixin, TemplateView):
             .order_by('protein__entry_name')
         )
         fallback_class_key = self.class_key_from_group_key(group_key)
-        if fallback_class_key == "U" and not rows.exists():
+        if fallback_class_key in self.CLUSTER_GLOBAL_FALLBACK_CLASS_KEYS and not rows.exists():
             rows = (
                 ClusterCoord.objects
                 .filter(

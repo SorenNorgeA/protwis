@@ -1047,6 +1047,9 @@ $(function () {
     if (s.includes('CLASS F'))  return 'F';
     if (s.includes('CLASS A'))  return 'A';
     if (s.includes('UNCLASSIFIED') || s.includes('OTHER GPCR')) return 'U';
+    // Any other class name ("Class G (GCR1-like)", "Class L"): its code
+    const classCode = s.match(/^CLASS\s+([A-Z][A-Z0-9]*)\b/);
+    if (classCode) return classCode[1];
     return s; // already a plain code
   }
 
@@ -1084,6 +1087,8 @@ $(function () {
       case 'C':  return 'pentagon';
       case 'F':  return 'hexagram';
       case 'T2': return 'diamond-wide';
+      case 'G':  return 'triangle-up';
+      case 'L':  return 'triangle-down';
       case 'U':  return 'circle';
       default:   return 'circle-open';
     }

@@ -18,6 +18,7 @@ from common.diagrams_gprotein import DrawGproteinPlot
 from common.phylogenetic_tree import PhylogeneticTreeGenerator
 from common.views import AbsTargetSelection
 from common.models import Publication, WebLink
+from common.class_colors import GPCR_CLASS_CODE_BY_SLUG
 from contactnetwork.models import InteractingResiduePair
 from mutation.models import MutationExperiment
 from protein.models import (Gene, Protein, ProteinAlias, ProteinConformation, ProteinFamily,
@@ -228,9 +229,9 @@ class PhosphorylationBrowser(TemplateView):
             queryset=WebLink.objects.filter(web_resource__id__in=[8, 5]).select_related('web_resource'),
             to_attr='links')
 
-        # All top-level classes (001-011: A/B1/B2/C/D1/F/O1/O2/T2/V/Unclassified) -- slug-based so
-        # this doesn't silently drop classes again the next time a class display name is renamed.
-        class_slugs = ['001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011']
+        # All top-level classes -- slug-based so this doesn't silently drop classes again the next
+        # time a class display name is renamed, and from the shared map so new classes are included.
+        class_slugs = list(GPCR_CLASS_CODE_BY_SLUG)
 
         prots = (
             Protein.objects

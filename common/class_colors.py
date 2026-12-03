@@ -11,6 +11,8 @@ GPCR_CLASS_COLORS = {
     "C": "#d62728",
     "D1": "#8C564B",
     "F": "#FF7F0E",
+    "G": "#1B9E77",
+    "L": "#7570B3",
     "T2": "#F7B6D2",
     "O1": "#C51B7D",
     "O2": "#52C2CC",
@@ -26,6 +28,8 @@ GPCR_CLASS_COLORS.update({
 })
 
 # Class-level protein_family slug -> short class code. Exposed to JS as window.GPCR_CLASS_CODE_BY_SLUG.
+# 012/013 (G, L) are created in the live database by build/management/commands/patch_receptor_families.py (PATCH,
+# until proteins_and_families.txt is rebuilt in early 2027, which will renumber the classes: update this map then).
 GPCR_CLASS_CODE_BY_SLUG = {
     "001": "A",
     "002": "B1",
@@ -38,7 +42,14 @@ GPCR_CLASS_CODE_BY_SLUG = {
     "009": "T2",
     "010": "V1",
     "011": "U",
+    "012": "G",
+    "013": "L",
 }
+
+
+def class_code_sort_key(code):
+    """Display order of class codes: alphabetical, with Unclassified ("U") last."""
+    return (code == "U", code)
 
 
 def class_color_for_slug(slug, default=None):

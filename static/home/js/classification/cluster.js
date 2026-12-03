@@ -31,7 +31,9 @@
     if (normalizedValue === 'olfactory/pleiotropic 2') {
       return 'Olfactory/pleiotropic 2';
     }
-    return String(value || '').replace(/\b([A-Za-z][A-Za-z'-]*)/g, function(match) {
+    return String(value || '').replace(/\b([A-Za-z][A-Za-z0-9'-]*)/g, function(match) {
+      // A name with a digit keeps the DB's casing ("GCR1-like", not "Gcr1-Like")
+      if (/[0-9]/.test(match)) return match;
       return match.charAt(0).toUpperCase() + match.slice(1).toLowerCase();
     });
   }

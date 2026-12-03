@@ -31,6 +31,7 @@ from common.extensions import MultiFileField
 from common.models import ReleaseNotes, WebLink, WebResource
 from common.alignment import Alignment, GProteinAlignment
 from common.definitions import G_PROTEIN_DISPLAY_NAME, ARRESTIN_DISPLAY_NAME
+from common.class_colors import GPCR_CLASS_CODE_BY_SLUG, class_code_sort_key
 from residue.models import Residue, ResidueNumberingScheme, ResiduePositionSet
 from contactnetwork.models import Interaction
 from mapper.views import DataMapperHome
@@ -82,7 +83,9 @@ from contextlib import contextmanager
 
 
 
-class_dict = {'001':'A','002':'B1','003':'B2','004':'C','005':'D1','006':'F','007':'O1','008':'O2','009':'T2','010':'V1','011':'U'}
+# Class slug -> short code (file names of downloads, per-class statistics rows), in display order. Derived from the
+# shared map: a class missing here made every model download of its receptors fail with a KeyError.
+class_dict = OrderedDict(sorted(GPCR_CLASS_CODE_BY_SLUG.items(), key=lambda item: class_code_sort_key(item[1])))
 
 class StructureBrowser(TemplateView):
     """

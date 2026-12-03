@@ -5,8 +5,9 @@
    classify_receptor_modality, the final rule-based decision), without its review columns, and with the curated
    decisions in RECEPTOR_DECISIONS applied on top. Loaded into ProteinFamilyClassification by
    build_classification_annotations ("Modality" = chemotype, "Modality category" = modality).
-   PATCH (temporary): the receptor families of the receptors in RECEPTOR_FAMILY_PATCHES (build command
-   patch_receptor_families, which moves them in the database) replace the ones from proteins_and_families.txt.
+   PATCH (temporary): the receptor families of the receptors in RECEPTOR_FAMILY_PATCHES, and the classes and
+   receptor families of those in RECEPTOR_CLASS_PATCHES (build command patch_receptor_families, which moves them in
+   the database) replace the ones from proteins_and_families.txt.
 2. gpcrdb_data/ligand_data/Physiological_ligand_classification.xlsx:
    - 'Classification': the per-ligand classification of the physiological ligands, keyed by GtP ligand ID (GPCRdb
      ligand ids change between builds). Taken from the 'Ligands' sheet of physiological_ligands_classification_v2.xlsx
@@ -28,7 +29,7 @@ from build.management.commands.build_ligand_classification import (
     DEFAULT_FILENAME as LIGAND_CLASSIFICATION_XLSX, SHEET as LIGAND_SHEET, COL_GTP_ID, COL_LIGAND, COL_MODALITY,
     COL_CATEGORY, STATUS_SHEET, COL_UNIPROT, COL_SPECIES, COL_STATUS, COL_EXPLICIT, SPECIES_SUFFIX)
 # PATCH: remove with patch_receptor_families when proteins_and_families.txt is rebuilt as the source (early 2027)
-from build.management.commands.patch_receptor_families import RECEPTOR_FAMILY_PATCHES
+from build.management.commands.patch_receptor_families import RECEPTOR_CLASS_PATCHES, RECEPTOR_FAMILY_PATCHES
 from tools.management.commands.annotate_physiological_ligand_status import DATA_DIR, SUGGESTED_FILL
 from tools.management.commands.classify_receptor_modality import (
     CLASSIFICATION_XLSX, OUTPUT_V2_XLSX as RECEPTOR_V2_XLSX)
@@ -190,21 +191,32 @@ class Command(BaseCommand):
         return result
 
     def apply_family_patches(self, rows):
-        """PATCH (temporary): the receptor family of each receptor in RECEPTOR_FAMILY_PATCHES, as
-        patch_receptor_families sets it in the database (proteins_and_families.txt still has the old one)."""
-        missing = set(RECEPTOR_FAMILY_PATCHES) - {row[C_UNIPROT - 1] for row in rows}
+        """PATCH (temporary): the receptor family of each receptor in RECEPTOR_FAMILY_PATCHES, and the class and
+        receptor family of each receptor in RECEPTOR_CLASS_PATCHES, as patch_receptor_families sets them in the
+        database (proteins_and_families.txt still has the old ones)."""
+        # UniProt name -> (class or None for its own, receptor family)
+        patches = OrderedDict(
+            (uniprot, (None, family)) for uniprot, (_ligand_type, family) in RECEPTOR_FAMILY_PATCHES.items())
+        patches.update(
+            (uniprot, (class_name, family))
+            for uniprot, (_slug, class_name, _ligand_type, family) in RECEPTOR_CLASS_PATCHES.items())
+        missing = set(patches) - {row[C_UNIPROT - 1] for row in rows}
         if missing:
-            raise CommandError('RECEPTOR_FAMILY_PATCHES receptors not in the receptor file: %s' % sorted(missing))
+            raise CommandError('Patched receptors not in the receptor file: %s' % sorted(missing))
         changes = OrderedDict()
         for row in rows:
             uniprot = row[C_UNIPROT - 1]
-            if uniprot in RECEPTOR_FAMILY_PATCHES:
-                family = RECEPTOR_FAMILY_PATCHES[uniprot][1]
-                if row[C_FAMILY - 1] != family:
-                    changes[uniprot] = (row[C_FAMILY - 1], family)
-                row[C_FAMILY - 1] = family
-        for uniprot, (old, new) in changes.items():
-            self.stdout.write('Family patch %s: %s -> %s' % (uniprot, old, new))
+            if uniprot not in patches:
+                continue
+            class_name, family = patches[uniprot]
+            for col, label, value in ((C_CLASS, 'Class', class_name), (C_FAMILY, 'Family', family)):
+                if value is None:
+                    continue
+                if row[col - 1] != value:
+                    changes[(label, uniprot)] = (row[col - 1], value)
+                row[col - 1] = value
+        for (label, uniprot), (old, new) in changes.items():
+            self.stdout.write('%s patch %s: %s -> %s' % (label, uniprot, old, new))
         return rows
 
     def check_receptor_rows(self, rows):
