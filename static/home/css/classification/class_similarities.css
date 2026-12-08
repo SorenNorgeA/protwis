@@ -1,0 +1,80 @@
+/* Class similarities tab of the GPCR superfamily page (static/home/js/classification/class_similarities.js).
+   Its hover card is styled by similarity_flyout.css. */
+
+.ccsp-wrap {
+  position: relative;            /* the hover card and its Download button are placed in here */
+  padding: 8px 0 16px;
+  margin-top: 20px;
+}
+
+.ccsp-toolbar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px auto 10px;
+}
+
+.ccsp-toolbar .dropdown-menu {
+  padding: 6px;
+  min-width: 120px;
+}
+
+.ccsp-note {
+  max-width: 860px;
+  margin: 0 auto 18px;
+  text-align: center;
+  color: #5b6b7c;
+}
+
+.ccsp-scroller {
+  position: relative;            /* the overlay covers just the plot */
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  overflow-x: auto;
+}
+
+.ccsp-plot svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+/* A hoverable class code. .ccsp-hl is its pill in the class colour, hidden until the code is
+   hovered, is the hovered pair's twin in the other column, or is picked out by its column header. */
+.ccsp-mark {
+  cursor: pointer;
+}
+
+.ccsp-hl {
+  fill-opacity: 0;
+  stroke: none;
+}
+
+.ccsp-mark.is-active .ccsp-hl,
+.ccsp-svg.ccsp-focus .ccsp-mark.is-match .ccsp-hl {
+  fill-opacity: 1;
+  stroke: #222222;
+  stroke-width: 1px;
+}
+
+/* The hovered pair in the other class's column */
+.ccsp-mark.is-mirror .ccsp-hl {
+  fill-opacity: 1;
+  stroke: #222222;
+  stroke-width: 1.5px;
+  stroke-dasharray: 3 2;
+}
+
+/* The column header of the hovered class */
+.ccsp-head.is-ref circle {
+  stroke-width: 3px;
+}
+
+/* Column header hovered: only that class's codes stay */
+.ccsp-svg.ccsp-focus .ccsp-mark:not(.is-match),
+.ccsp-svg.ccsp-focus .ccsp-sep {
+  opacity: .18;
+}

@@ -9,7 +9,7 @@ from django.views.generic import TemplateView
 
 from classification import classification_db
 from classification.models import ClusterCoord, ReceptorSimilarity, StructureSimilarity, TreeNetwork
-from common.class_colors import GPCR_CLASS_COLORS
+from common.class_colors import GPCR_CLASS_CODE_BY_SLUG, GPCR_CLASS_COLORS
 from common.models import WebLink
 from mapper.views import DataMapperHome
 from protein.models import Gene, Protein, ProteinFamily, ProteinState
@@ -33,9 +33,11 @@ except Exception:
 class ClassificationVisualizationMixin:
     GLOBAL_GROUP_KEY = "global"
     CLASS_GROUP_PREFIX = "class:"
-    # Modality = the high level of ClassificationV2 ("Modality category"); chemotype = the low level
-    # ("Small mol – Lipid", "Peptide", ...). The legacy "... receptors" labels (old Classification.xlsx)
-    # are still mapped onto these groups.
+    # The DB's two ligand-type levels: modality = the high level of ClassificationV2 ("Modality category"),
+    # chemotype = the low level ("Small mol – Lipid", "Peptide", ...). The pages show only the low level, under the
+    # name "Modality" (since 2026-12-07); the high-level groups below are still used internally (the receptor
+    # family catalog's orphan split, the graphical abstract's ordering). The legacy "... receptors" labels (old
+    # Classification.xlsx) are still mapped onto these groups.
     MODALITY_GROUP_LABELS = [
         "Orphan",
         "Polypeptide",
@@ -75,8 +77,12 @@ class ClassificationVisualizationMixin:
         ("V1", {"label": "Class V1", "title": "Class V1 (Vomeronasal)", "slug": "010"}),
         ("U", {"label": "Unclassified", "title": "Unclassified", "slug": "011"}),
     ])
-    # Receptors left out of every classification tree (Class, Modality and Chemotype tabs)
-    TREE_EXCLUDED_CLASS_KEYS = {"U"}
+    # Classes left out of every classification page (tables, trees, wheel, matrix, cluster, list; their class and
+    # family pages return 404) until the next release: Unclassified (GPR107, GPR137, TPRA1). They stay in
+    # CLASS_VISUALIZATION_CONFIG, which the "U" fallbacks and aliases index. Empty the set to bring them back.
+    HIDDEN_CLASS_KEYS = {"U"}
+    # Receptors left out of every classification tree (Class and Modality trees)
+    TREE_EXCLUDED_CLASS_KEYS = HIDDEN_CLASS_KEYS
     # Classes without a Class tree of their own (their receptors can still be in the other trees):
     # Unclassified, and the classes of a single receptor
     NO_CLASS_TREE_KEYS = {"U", "G", "L"}
@@ -140,7 +146,7 @@ class ClassificationVisualizationMixin:
     @classmethod
     def tree_class_keys(cls):
         """Ordered class keys whose receptors are in the classification trees -- single source of
-        truth for all three tabs (Class / Modality / Chemotype). The Class tab also leaves out
+        truth for the Class and Modality (DB chemotype) trees. The Class trees also leave out
         NO_CLASS_TREE_KEYS."""
         return [key for key in cls.CLASS_VISUALIZATION_CONFIG if key not in cls.TREE_EXCLUDED_CLASS_KEYS]
 
@@ -149,27 +155,37 @@ class ClassificationVisualizationMixin:
         """ProteinFamily class slug ('001') -> visualization key ('A')."""
         return {cfg["slug"]: key for key, cfg in cls.CLASS_VISUALIZATION_CONFIG.items()}
 
+    @classmethod
+    def exclude_hidden_classes(cls, queryset, family_slug_path):
+        """`queryset` without the proteins of HIDDEN_CLASS_KEYS: `family_slug_path` is the lookup of the protein's
+        family slug (e.g. "protein__family__slug"), which starts with its class slug."""
+        for key in cls.HIDDEN_CLASS_KEYS:
+            queryset = queryset.exclude(**{family_slug_path + "__startswith": cls.CLASS_VISUALIZATION_CONFIG[key]["slug"]})
+        return queryset
+
     def build_list_context(self, row_filter=None, allow_grouping=False):
         """Payload for the List tab (static/home/js/classification/list.js).
 
         One row per receptor (primary classification row), so dual-chemotype receptors appear once.
         `row_filter` receives the payload row dict. Class is always the list's top level; only
-        pages passing `allow_grouping=True` (the superfamily page) get the optional
-        Chemotype/Modality middle layer.
+        pages passing `allow_grouping=True` (the superfamily page) get the optional Modality
+        (DB chemotype) middle layer. HIDDEN_CLASS_KEYS are left out.
         """
         slug_to_key = self.class_slug_to_key_map()
-        class_order = list(self.CLASS_VISUALIZATION_CONFIG.keys())
+        class_order = [key for key in self.CLASS_VISUALIZATION_CONFIG if key not in self.HIDDEN_CLASS_KEYS]
         rows = []
         for row in classification_db.get_primary_classification_rows():
             class_key = slug_to_key.get(row["class_slug"]) or "U"
+            if class_key in self.HIDDEN_CLASS_KEYS:
+                continue
             item = {
                 "uniprot": row["uniprot"],
                 "protein": row["protein_name"] or row["uniprot"],
                 "gene": row["gene"] or "",
                 "class_key": class_key,
                 "class_title": self.CLASS_VISUALIZATION_CONFIG[class_key]["title"],
+                # Modality = the DB chemotype (the low level; the high level is not shown any more)
                 "chemotype": (row["chemotype"] or "").strip() or "Unknown",
-                "modality": self._group_modality_label(row["modality"]),
                 "family": (row["receptor_family"] or "").strip() or "Other",
             }
             if row_filter is not None and not row_filter(item):
@@ -195,6 +211,13 @@ class ClassificationVisualizationMixin:
         if key in self.POLYSACCHARIDE_MODALITY_KEYS:
             return "Polysaccharide"
         return self.SMALL_MOLECULE_MODALITY_GROUP_LABEL
+
+    @staticmethod
+    def _modality_sort_key(term):
+        """Display order of the modalities (the DB chemotypes, the only modality level the pages show):
+        alphabetical, Orphan last."""
+        key = str(term or "").strip().lower()
+        return (key == "orphan", key)
 
     def _excluded_from_chemotype_tree(self, row):
         """Classification rows left out of the chemotype trees: an excluded chemotype or sense (olfactory)."""
@@ -602,7 +625,7 @@ class ClassificationVisualizationMixin:
                 raise Http404("Unknown class visualization")
             raise ValueError("Unknown class visualization")
         config = self.get_visualization_class_config(class_key)
-        if not config:
+        if not config or class_key in self.HIDDEN_CLASS_KEYS:
             if raise_404:
                 raise Http404("Unknown class visualization")
             raise ValueError("Unknown class visualization")
@@ -614,9 +637,8 @@ class ClassificationVisualizationMixin:
 
     @staticmethod
     def normalize_tree_selection_type(raw_value):
+        """Only "Chemotype" (the DB chemotype, shown as Modality): the high-level Modality pages are gone."""
         value = str(raw_value or "").strip()
-        if value.lower() == "modality":
-            return "Modality"
         if value.lower() == "chemotype":
             return "Chemotype"
         return ""
@@ -649,24 +671,12 @@ class ClassificationVisualizationMixin:
             class_key = slug_to_key.get(row["class_slug"])
             if class_key not in allowed:
                 continue
-            if normalized_type == "Modality":
-                raw_modality = (row["modality"] or "").strip()
-                if not raw_modality:
-                    continue
-                grouped_modality = self._group_modality_label(raw_modality)
-                if (
-                    grouped_modality.lower() != requested_key
-                    and raw_modality.lower() != requested_key
-                ):
-                    continue
-                normalized_selection = grouped_modality
-            else:
-                chemotype = (row["chemotype"] or "").strip()
-                if not chemotype or self._excluded_from_chemotype_tree(row):
-                    continue
-                if chemotype.lower() != requested_key:
-                    continue
-                normalized_selection = chemotype
+            chemotype = (row["chemotype"] or "").strip()
+            if not chemotype or self._excluded_from_chemotype_tree(row):
+                continue
+            if chemotype.lower() != requested_key:
+                continue
+            normalized_selection = chemotype
             matched.append((class_key, row))
 
         if not matched:
@@ -817,49 +827,34 @@ class ClassificationVisualizationsLanding(ClassificationVisualizationMixin, Temp
             }),
         )
 
-    def _build_modality_chemotype_branches(self):
+    def _build_modality_buttons(self):
+        """The Modality column: one button per modality (the DB chemotype) that has a tree page, linking to it."""
         try:
             rows = classification_db.get_classification_rows()
         except Exception:
             return []
 
-        chemotype_to_modality = OrderedDict()
+        slug_to_key = self.class_slug_to_key_map()
+        allowed = set(self.tree_class_keys())
+        modalities = set()
         for row in rows:
-            chemotype = row["chemotype"]
-            modality = row["modality"] or "Other / unknown"
-            if not chemotype:
+            chemotype = (row["chemotype"] or "").strip()
+            if not chemotype or self._excluded_from_chemotype_tree(row):
                 continue
-            if self._excluded_from_chemotype_tree(row):
+            if slug_to_key.get(row["class_slug"]) not in allowed:
                 continue
-            if chemotype not in chemotype_to_modality:
-                chemotype_to_modality[chemotype] = modality
+            modalities.add(chemotype)
 
-        grouped = OrderedDict((label, []) for label in self.MODALITY_GROUP_LABELS)
-        for chemotype in sorted(chemotype_to_modality.keys(), key=lambda value: str(value).lower()):
-            modality_group = self._group_modality_label(chemotype_to_modality[chemotype])
-            grouped[modality_group].append({
-                "label": chemotype,
-                "url": self._tree_only_url("Chemotype", chemotype),
-                "modality_theme": slugify(modality_group),
-            })
-
-        branches = []
-        for modality, children in grouped.items():
-            if not children:
-                continue
-            branches.append({
-                "label": modality,
-                "url": self._tree_only_url("Modality", modality),
-                "theme_key": slugify(modality),
-                "chemotypes": children,
-            })
-        return branches
+        return [
+            {"label": modality, "url": self._tree_only_url("Chemotype", modality)}
+            for modality in sorted(modalities, key=self._modality_sort_key)
+        ]
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         class_buttons = []
         for config in self.list_visualization_classes():
-            if config["key"] == "U":
+            if config["key"] in self.HIDDEN_CLASS_KEYS:
                 continue
             class_buttons.append({
                 "key": config["key"],
@@ -871,20 +866,16 @@ class ClassificationVisualizationsLanding(ClassificationVisualizationMixin, Temp
                 ),
             })
         ctx["class_buttons"] = class_buttons
-        modality_branches = self._build_modality_chemotype_branches()
-        ctx["modality_branches"] = modality_branches
         family_catalog = self._build_receptor_family_catalog()
-        ctx["receptor_family_entries"] = family_catalog["entries"]
-        ctx["receptor_family_browser"] = family_catalog["browser_nodes"]
-        ctx["receptor_family_entries_json"] = json.dumps({
-            item["label"]: {
-                "key": item["key"],
-                "label": item["label"],
-                "url": item["url"],
-                "receptor_count": item["receptor_count"],
-            }
-            for item in family_catalog["entries"]
-        })
+        # Leave out the families of the hidden classes (their pages return 404) and their browser class
+        family_entries = [
+            item for item in family_catalog["entries"]
+            if not all(key in self.HIDDEN_CLASS_KEYS for key in item["class_keys"])
+        ]
+        browser_nodes = [
+            node for node in family_catalog["browser_nodes"]
+            if node["class_key"] not in self.HIDDEN_CLASS_KEYS
+        ]
         superfamily_url = reverse("classification-visualizations-superfamily")
         ctx["superfamily_url"] = superfamily_url
         ctx["landing_payload_json"] = json.dumps({
@@ -895,7 +886,7 @@ class ClassificationVisualizationsLanding(ClassificationVisualizationMixin, Temp
             },
             "classButtons": class_buttons,
             "receptorFamilies": {
-                "entries": family_catalog["entries"],
+                "entries": family_entries,
                 "entriesByLabel": {
                     item["label"]: {
                         "key": item["key"],
@@ -903,11 +894,11 @@ class ClassificationVisualizationsLanding(ClassificationVisualizationMixin, Temp
                         "url": item["url"],
                         "receptor_count": item["receptor_count"],
                     }
-                    for item in family_catalog["entries"]
+                    for item in family_entries
                 },
-                "browserNodes": family_catalog["browser_nodes"],
+                "browserNodes": browser_nodes,
             },
-            "modalityBranches": modality_branches,
+            "modalities": self._build_modality_buttons(),
         })
         return ctx
 
@@ -918,7 +909,7 @@ class ClassificationVisualizationDetail(ClassificationVisualizationMixin, Templa
     def dispatch(self, request, *args, **kwargs):
         class_key = kwargs.get("class_key")
         self.class_config = self.get_visualization_class_config(class_key)
-        if not self.class_config:
+        if not self.class_config or self.class_config["key"] in self.HIDDEN_CLASS_KEYS:
             raise Http404("Unknown class visualization")
         return super(ClassificationVisualizationDetail, self).dispatch(request, *args, **kwargs)
 
@@ -1058,7 +1049,7 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
         {"code": "U", "name": "Unclassified", "species": "Yes", "non_sensory_share": "Unknown", "sensory_function": "Unknown"},
     ]
 
-    # Modality (high level) -> modality (low level) -> the classes it occurs in: built from the database
+    # Modality (the DB chemotype) -> the classes it occurs in: built from the database
     # classification (see _modality_table_rows), which covers human receptors only. The non-human classes are
     # added from here, carried over from the earlier curated table and translated to the ClassificationV2 terms
     # (D1/D2/V2 peptide and V2 protein pheromones; E cAMP and V2 small-molecule pheromones as "Small mol – Other";
@@ -1086,13 +1077,14 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
             dict(row, class_symbol=slug_to_key.get(row["class_slug"]))
             for row in classification_db.get_classification_rows()
         ]
-        rows = [row for row in rows if row["class_symbol"]]
+        rows = [row for row in rows if row["class_symbol"] and row["class_symbol"] not in self.HIDDEN_CLASS_KEYS]
 
         class_order = list(self.CLASS_VISUALIZATION_CONFIG.keys())
+        classes_table = self._classes_table_rows()
 
-        # ---------- Receptor families: one row per (class, family, modality, chemotype, sense) ----------
-        # A family with two tags (chemotype/modality order 1 and 2) gets one row per tag. Sense is
-        # the DB value as-is, except "Unknown", which is shown as "Orphan".
+        # ---------- Receptor families: one row per (class, family, modality, sense) ----------
+        # Modality = the DB chemotype. A family with two tags (chemotype order 1 and 2) gets one row
+        # per tag. Sense is the DB value as-is, except "Unknown", which is shown as "Orphan".
         rf_tuples = set()
         for row in rows:
             fam = row["receptor_family"]
@@ -1102,66 +1094,70 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
                 continue
             if sense.lower() == "unknown":
                 sense = "Orphan"
-            rf_tuples.add((row["class_symbol"], fam, self._group_modality_label(row["modality"]), chemotype, sense))
+            rf_tuples.add((row["class_symbol"], fam, chemotype, sense))
 
         rf_rows = [
             {
                 "receptor_family": fam,
                 "class_symbol": cs,
-                "modality": modality,
                 "chemotype": chemotype,
                 "sense": sense,
             }
-            for (cs, fam, modality, chemotype, sense) in sorted(
+            for (cs, fam, chemotype, sense) in sorted(
                 rf_tuples,
                 key=lambda t: (class_order.index(t[0]) if t[0] in class_order else 999,
-                               self._natural_sort_key(t[1]), t[3].lower())
+                               self._natural_sort_key(t[1]), t[2].lower())
             )
         ]
 
-        modality_rows = self._modality_table_rows(rows)
+        modality_rows = self._modality_table_rows(rows, classes_table)
 
         # Serialize to JSON strings for template (using |safe filter)
-        ctx["classes_rows"] = json.dumps(self.CLASSES_TABLE_DATA)
+        ctx["classes_rows"] = json.dumps(classes_table)
         ctx["ligand_type_rows"] = json.dumps(modality_rows)
         ctx["sense_rows"] = json.dumps(self.SENSE_TABLE_DATA)
         ctx["rf_rows"] = json.dumps(rf_rows)
         ctx.update(Classification_tree().build_levels_terms_tree_context(
             chemotype_classes={row["ligand_type"]: row["classes"] for row in modality_rows},
-            class_order=[row["code"] for row in self.CLASSES_TABLE_DATA],
+            class_order=[row["code"] for row in classes_table],
         ))
 
         return ctx
 
-    def _modality_table_rows(self, rows):
-        """Rows of the Modality (high/low level) table: {ligand_group: high level, ligand_type: low level,
-        classes: "A, B1, D1, ..."}. A class counts when any of its receptors has the low-level modality, at any
-        order (the user's choice); the non-human classes come from NON_HUMAN_MODALITY_CLASSES. Ordered like the
-        trees: high level (Orphan last), then low level."""
-        class_order = [row["code"] for row in self.CLASSES_TABLE_DATA]
+    def _classes_table_rows(self):
+        """CLASSES_TABLE_DATA without the hidden classes."""
+        return [row for row in self.CLASSES_TABLE_DATA if row["code"] not in self.HIDDEN_CLASS_KEYS]
+
+    def _modality_table_rows(self, rows, classes_table):
+        """Rows of the Modality table: {ligand_type: modality (the DB chemotype), classes: "A, B1, D1, ...",
+        ligand_group: the DB's high-level group}. A class counts when any of its receptors has the modality, at any
+        order (the user's choice); the non-human classes come from NON_HUMAN_MODALITY_CLASSES. Ordered by
+        _modality_sort_key (alphabetical, Orphan last), like the trees.
+
+        ligand_group is not shown on the page: only the temporary graphical abstract (graphical_abstract.js, abstract
+        tree 3) reads it, to order its modalities by group. In this row order its groups still come out as
+        Polypeptide, Polysaccharide, Small molecule, Orphan, so that figure is unchanged."""
+        class_order = [row["code"] for row in classes_table]
 
         def class_sort_key(token):
             key = token.strip("()")
             return (class_order.index(key) if key in class_order else len(class_order), token)
 
         classes = {}
+        groups = {}
         for row in rows:
             chemotype = (row["chemotype"] or "").strip()
             if not chemotype:
                 continue
-            group = self._group_modality_label(row["modality"])
-            classes.setdefault((group, chemotype), set()).add(row["class_symbol"])
-        for (group, chemotype), tokens in classes.items():
+            groups.setdefault(chemotype, self._group_modality_label(row["modality"]))
+            classes.setdefault(chemotype, set()).add(row["class_symbol"])
+        for chemotype, tokens in classes.items():
             tokens.update(self.NON_HUMAN_MODALITY_CLASSES.get(chemotype, []))
 
-        group_order = [label for label in self.MODALITY_GROUP_LABELS if label != self.ORPHAN_MODALITY_GROUP_LABEL]
-        group_order.append(self.ORPHAN_MODALITY_GROUP_LABEL)
         return [
-            {"ligand_group": group, "ligand_type": chemotype, "classes": ", ".join(sorted(tokens, key=class_sort_key))}
-            for (group, chemotype), tokens in sorted(
-                classes.items(),
-                key=lambda item: (group_order.index(item[0][0]) if item[0][0] in group_order else len(group_order),
-                                  item[0][1].lower()))
+            {"ligand_type": chemotype, "classes": ", ".join(sorted(tokens, key=class_sort_key)),
+             "ligand_group": groups[chemotype]}
+            for chemotype, tokens in sorted(classes.items(), key=lambda item: self._modality_sort_key(item[0]))
         ]
 
 
@@ -1201,7 +1197,7 @@ class GPCRList(TemplateView):
         return ctx
 
 
-# Row-getters shared by Classification_tree's Class/Modality/Chemotype tree builders --
+# Row-getters shared by Classification_tree's Class/Chemotype tree builders --
 # classification_db.build_grouped_children groups classification_db.get_classification_rows()
 # dicts by an ordered list of these.
 CHEMOTYPE_GETTER = lambda row: row["chemotype"]
@@ -1254,14 +1250,13 @@ class Classification_tree(ClassificationVisualizationMixin):
             return ctx, {}
 
         base_tree_options = dict(self.BASE_TREE_OPTIONS)
+        # "Chemotype" = the DB chemotype, shown as Modality (the DB's high-level modality has no trees)
         tree_sets = {
             "Class": {"options": [], "plots": {}},
-            "Modality": {"options": [], "plots": {}},
             "Chemotype": {"options": [], "plots": {}},
         }
 
         self._add_class_plots(tree_sets, rows, allowed_keys, base_tree_options)
-        self._add_modality_plots(tree_sets, rows, base_tree_options)
         self._add_chemotype_plots(tree_sets, rows, base_tree_options)
 
         ctx["tree_sets"] = json.dumps(tree_sets)
@@ -1275,7 +1270,7 @@ class Classification_tree(ClassificationVisualizationMixin):
 
         for class_key in allowed_keys:  # iteration order == CLASS_VISUALIZATION_CONFIG order
             if class_key in self.NO_CLASS_TREE_KEYS:
-                continue  # e.g. a single-receptor class: in the Modality/Chemotype trees only
+                continue  # e.g. a single-receptor class: in the Modality (chemotype) trees only
             class_rows = by_class.get(class_key)
             if not class_rows:
                 continue  # class has no annotation rows yet (e.g. Class V1 until it's populated)
@@ -1320,29 +1315,6 @@ class Classification_tree(ClassificationVisualizationMixin):
                 "meta": meta,
             }
 
-    def _add_modality_plots(self, tree_sets, rows, base_tree_options):
-        buckets = {label: [] for label in self.MODALITY_GROUP_LABELS}
-        for row in rows:
-            modality = (row["modality"] or "").strip()
-            if not modality:
-                continue
-            buckets[self._group_modality_label(modality)].append(row)
-
-        for key in self.MODALITY_GROUP_LABELS:
-            bucket_rows = buckets[key]
-            if not bucket_rows:
-                continue
-            tree_sets["Modality"]["options"].append({"key": key, "label": key})
-            tree_sets["Modality"]["plots"][key] = {
-                "tree": classification_db.d3_root(
-                    classification_db.build_grouped_children(
-                        bucket_rows, [CLASS_KEY_GETTER, FAMILY_GETTER], {0: self._class_order_sort_key}
-                    )
-                ),
-                "tree_options": dict(base_tree_options, colorMode="class"),
-                "meta": {"title": key, "liftClassLayer": False, "collapseLabels": []},
-            }
-
     def _add_chemotype_plots(self, tree_sets, rows, base_tree_options):
         by_chem = {}
         for row in rows:
@@ -1382,19 +1354,20 @@ class Classification_tree(ClassificationVisualizationMixin):
     def build_levels_terms_tree_context(self, chemotype_classes=None, class_order=None):
         """
         Context for the Levels & terms page's trees (one LevelsTerms tree set, three plots that
-        share the page's single tree pane, which the page moves between its tabs):
-        - "Chemotypes": Modality -> Chemotype (leaves), with stacked class dots after each label
+        share the page's single tree pane, which the page moves between its tabs). Modality = the
+        DB chemotype, the only modality level the pages show:
+        - "Chemotypes": the modalities as leaves, with stacked class dots after each label
           (packed per leaf in `class_order`; drawn by levels_terms_chemotype_dots.js) for the classes
-          in `chemotype_classes` -- the page's "Found in classes" text per chemotype (e.g.
+          in `chemotype_classes` -- the page's "Found in classes" text per modality (e.g.
           "A, B1, D1"; from the DB plus the curated non-human classes, see
-          Classification._modality_table_rows). A chemotype missing there falls back to its DB classes.
-        - "Families": Modality -> Chemotype -> Receptor family (leaves), each leaf carrying its
-          class for a class-colored dot.
+          Classification._modality_table_rows). A modality missing there falls back to its DB classes.
+        - "Families": Modality -> Receptor family (leaves), each leaf carrying its class for a
+          class-colored dot.
         - "ClassFamilies" (Receptor families tab): Class -> Receptor family (leaves), class-colored.
 
-        A family is placed under every chemotype that at least one of its receptors has as its
+        A family is placed under every modality that at least one of its receptors has as its
         primary tag, so mixed families (e.g. adhesion ADGRG: orphan/protein/steroid members)
-        appear more than once on purpose.
+        appear more than once on purpose. Families of HIDDEN_CLASS_KEYS are left out.
 
         `class_order` orders the dot columns and legend (defaults to CLASS_VISUALIZATION_CONFIG).
         """
@@ -1404,64 +1377,65 @@ class Classification_tree(ClassificationVisualizationMixin):
             return {"tree_error": f"Error loading classification annotations from the database: {e}"}
 
         slug_to_key = self.class_slug_to_key_map()
-        families = {}  # receptor-family slug -> {"name", "class_key", "tags"}
+        families = {}  # receptor-family slug -> {"name", "class_key", "chemotypes"}
         for row in rows:
+            class_key = slug_to_key.get(row["class_slug"]) or "U"
+            if class_key in self.HIDDEN_CLASS_KEYS:
+                continue
             family_slug = row["family_slug"].rsplit("_", 1)[0]
             entry = families.setdefault(family_slug, {
                 "name": (row["receptor_family"] or "").strip() or classification_db.D3_EMPTY_LABEL,
-                "class_key": slug_to_key.get(row["class_slug"]) or "U",
-                "tags": set(),
+                "class_key": class_key,
+                "chemotypes": set(),
             })
-            chemotype = (row["chemotype"] or "").strip() or classification_db.D3_EMPTY_LABEL
-            entry["tags"].add((self._group_modality_label(row["modality"]), chemotype))
+            entry["chemotypes"].add((row["chemotype"] or "").strip() or classification_db.D3_EMPTY_LABEL)
 
-        # The single-chemotype Orphan modality goes last; the rest keep their order.
-        last = [self.ORPHAN_MODALITY_GROUP_LABEL]
-        modality_order = [label for label in self.MODALITY_GROUP_LABELS if label not in last] + last
-        nested = OrderedDict((label, {}) for label in modality_order)
+        by_chemotype = {}  # modality (DB chemotype) -> family entries
         for entry in families.values():
-            for modality, chemotype in entry["tags"]:
-                nested[modality].setdefault(chemotype, []).append(entry)
+            for chemotype in entry["chemotypes"]:
+                by_chemotype.setdefault(chemotype, []).append(entry)
+        chemotype_order = sorted(by_chemotype, key=self._modality_sort_key)
 
         class_order = list(class_order or self.CLASS_VISUALIZATION_CONFIG.keys())
 
         def class_sort_key(key):
             return (class_order.index(key) if key in class_order else len(class_order), key)
 
-        modality_nodes = []
-        modality_chemotype_nodes = []
+        # "Families" (Tree - Family level) only: Polysaccharide right after Protein (user, 2026-12-07), so the two
+        # polypeptide modalities sit together. Every other list keeps _modality_sort_key's order.
+        family_level_order = list(chemotype_order)
+        if "Polysaccharide" in family_level_order and "Protein" in family_level_order:
+            family_level_order.remove("Polysaccharide")
+            family_level_order.insert(family_level_order.index("Protein") + 1, "Polysaccharide")
+
+        chemotype_leaves = []
+        chemotype_nodes_by_term = {}
         chemotype_classes_used = set()
-        for modality, chemotypes in nested.items():
-            if not chemotypes:
-                continue
-            chemotype_leaves = []
-            for chemotype in sorted(chemotypes, key=lambda x: str(x).lower()):
-                if chemotype_classes and chemotype in chemotype_classes:
-                    class_keys = self._parse_class_tokens(chemotype_classes[chemotype])
-                else:
-                    class_keys = [entry["class_key"] for entry in chemotypes[chemotype]]
-                leaf = classification_db.d3_leaf(chemotype)
-                leaf["classKeys"] = sorted(set(class_keys), key=class_sort_key)
-                chemotype_classes_used.update(leaf["classKeys"])
-                chemotype_leaves.append(leaf)
-            modality_chemotype_nodes.append(classification_db.d3_node(modality, chemotype_leaves))
-            chemotype_nodes = []
-            for chemotype in sorted(chemotypes, key=lambda x: str(x).lower()):
-                entries = chemotypes[chemotype]
-                name_counts = {}
-                for entry in entries:
-                    name_counts[entry["name"]] = name_counts.get(entry["name"], 0) + 1
-                leaves = []
-                for entry in entries:
-                    label = entry["name"]
-                    if name_counts[label] > 1:  # e.g. "Orphan receptors" in classes A, C and U
-                        label = "{} ({})".format(label, self.CLASS_VISUALIZATION_CONFIG[entry["class_key"]]["label"])
-                    leaf = classification_db.d3_leaf(label)
-                    leaf["classKey"] = entry["class_key"]
-                    leaves.append(leaf)
-                leaves.sort(key=lambda leaf: self._natural_sort_key(leaf["name"]))
-                chemotype_nodes.append(classification_db.d3_node(chemotype, leaves))
-            modality_nodes.append(classification_db.d3_node(modality, chemotype_nodes))
+        for chemotype in chemotype_order:
+            entries = by_chemotype[chemotype]
+            if chemotype_classes and chemotype in chemotype_classes:
+                class_keys = self._parse_class_tokens(chemotype_classes[chemotype])
+            else:
+                class_keys = [entry["class_key"] for entry in entries]
+            leaf = classification_db.d3_leaf(chemotype)
+            leaf["classKeys"] = sorted(set(class_keys), key=class_sort_key)
+            chemotype_classes_used.update(leaf["classKeys"])
+            chemotype_leaves.append(leaf)
+
+            name_counts = {}
+            for entry in entries:
+                name_counts[entry["name"]] = name_counts.get(entry["name"], 0) + 1
+            leaves = []
+            for entry in entries:
+                label = entry["name"]
+                if name_counts[label] > 1:  # e.g. "Orphan receptors" in classes A and C
+                    label = "{} ({})".format(label, self.CLASS_VISUALIZATION_CONFIG[entry["class_key"]]["label"])
+                leaf = classification_db.d3_leaf(label)
+                leaf["classKey"] = entry["class_key"]
+                leaves.append(leaf)
+            leaves.sort(key=lambda leaf: self._natural_sort_key(leaf["name"]))
+            chemotype_nodes_by_term[chemotype] = classification_db.d3_node(chemotype, leaves)
+        chemotype_nodes = [chemotype_nodes_by_term[chemotype] for chemotype in family_level_order]
 
         families_by_class = {}
         for entry in families.values():
@@ -1481,20 +1455,21 @@ class Classification_tree(ClassificationVisualizationMixin):
         tree_sets = {
             "LevelsTerms": {
                 "options": [
-                    {"key": "Chemotypes", "label": "Modality (high/low level)"},
-                    {"key": "Families", "label": "Modality (high/low level) - family level"},
+                    {"key": "Chemotypes", "label": "Modality"},
+                    {"key": "Families", "label": "Modality - family level"},
                     {"key": "ClassFamilies", "label": "Class and receptor family"},
                 ],
                 "plots": {
+                    # colorMode "chemotype": each depth-1 subtree takes its modality's colour (GPCR_MODALITY_LOW_COLORS)
                     "Chemotypes": {
-                        "tree": classification_db.d3_root(modality_chemotype_nodes),
-                        "tree_options": dict(self.BASE_TREE_OPTIONS, colorMode="modality"),
+                        "tree": classification_db.d3_root(chemotype_leaves),
+                        "tree_options": dict(self.BASE_TREE_OPTIONS, colorMode="chemotype"),
                         "meta": {
-                            "title": "Modality (high/low level)",
+                            "title": "Modality",
                             "liftClassLayer": False,
                             "collapseLabels": [],
                             "shortenLeaves": True,
-                            # Depth 1 (modality) uses "ligandtype", the leaves (chemotype) "receptorfamily".
+                            # The leaves are at depth 1, which uses "ligandtype".
                             "fontSize": {"ligandtype": "11px", "receptorfamily": "11px"},
                             # Stacked class dots after each label: drawn only by this page's
                             # static/home/js/classification/levels_terms_chemotype_dots.js.
@@ -1505,15 +1480,18 @@ class Classification_tree(ClassificationVisualizationMixin):
                         },
                     },
                     "Families": {
-                        "tree": classification_db.d3_root(modality_nodes),
-                        "tree_options": dict(self.BASE_TREE_OPTIONS, colorMode="modality"),
+                        "tree": classification_db.d3_root(chemotype_nodes),
+                        "tree_options": dict(self.BASE_TREE_OPTIONS, colorMode="chemotype"),
                         "meta": {
-                            "title": "Modality (high/low level) - family level",
+                            "title": "Modality - family level",
                             "liftClassLayer": False,
                             "collapseLabels": [],
                             "leafDots": "class",
                             "shortenLeaves": True,
                             "legendClassKeys": sorted(present, key=class_sort_key),
+                            # Class legend as a vertical column in the empty bottom-right corner (tree.js
+                            # renderLeafDotCornerLegend), not in rows under the plot. This plot only (user).
+                            "leafDotLegend": {"position": "bottom-right", "title": "Classes"},
                         },
                     },
                     "ClassFamilies": {
@@ -1578,12 +1556,12 @@ class ClassificationWheel:
         context = {}
 
         # --- Step 1: DB-derived metadata, keyed by the wheel's EntryName (uppercased UniProt stem) ---
+        # "Chemotype" = the DB chemotype, shown as Modality (the DB's high-level modality is not shown).
         meta_lookup = {
             row["uniprot"]: {
                 "Class": row["class_family_name"],
                 "Chemotype": row["chemotype"],
                 "Receptor family": row["receptor_family"],
-                "Modality": row["modality"],
                 "Sense": row["sense"],
             }
             for row in classification_db.get_primary_classification_rows()
@@ -1630,6 +1608,13 @@ class ClassificationWheel:
         # Inject metadata into both
         updated_odorant = enrich_wheel_with_metadata(odorant_wheel)
         updated_classic = enrich_wheel_with_metadata(classic_wheel)
+
+        # Leave out the hidden classes (Circle_N -> class code -> families); these are this page's own copies
+        for wheel in (updated_classic, updated_odorant):
+            for circle in (wheel.get("Data") or {}).values():
+                if isinstance(circle, dict):
+                    for class_key in ClassificationVisualizationMixin.HIDDEN_CLASS_KEYS:
+                        circle.pop(class_key, None)
 
         # --- Step 4: Pass to template ---
         context['GPCRomeData'] = json.dumps(updated_classic['Data'])
@@ -2053,9 +2038,14 @@ class CrossClassSimilarity(ClassSimilarityDataMixin):
 
         # 1) Build display list (no extra/non-human groups).
         # The matrix keeps unclassified receptors as toggleable single-protein rows,
-        # but does not show "Unclassified" as a standalone class.
+        # but does not show "Unclassified" as a standalone class. While class U is hidden
+        # (ClassificationVisualizationMixin.HIDDEN_CLASS_KEYS) those rows are left out too, and
+        # matrix.js hides the toggle.
         base_names = [name for name in self.CLASS_ORDER if name != "Unclassified"]
-        single_names = [f"{lab} (Unclassified)" for lab in self.SINGLE_PROTEIN_LABELS]
+        single_labels = (
+            [] if "U" in ClassificationVisualizationMixin.HIDDEN_CLASS_KEYS else self.SINGLE_PROTEIN_LABELS
+        )
+        single_names = [f"{lab} (Unclassified)" for lab in single_labels]
         display_names = base_names + single_names
 
         # 2) Resolve base class families for fast class↔class aggregation
@@ -2068,9 +2058,9 @@ class CrossClassSimilarity(ClassSimilarityDataMixin):
         allowed_class_ids = list(name_to_famid.values())
 
         # 3) Resolve the unclassified singles
-        resolved_singles = self._resolve_single_proteins()
+        resolved_singles = self._resolve_single_proteins() if single_labels else {}
         unclassified_name_to_protein = {}
-        for lab in self.SINGLE_PROTEIN_LABELS:
+        for lab in single_labels:
             key = f"{lab} (Unclassified)"
             p = resolved_singles.get(lab)
             if p:
@@ -2354,14 +2344,28 @@ class CrossClassSimilarity(ClassSimilarityDataMixin):
             fetch_cp(m)
             fetch_pp(m)
 
-        # 7) Fill items for tooltips (include identity & similarity per row)
-        def pack_rows(rows):
-            return [{
-                "ref":     self.pack_hover(r.protein_ref),
-                "target":  self.pack_hover(r.protein_target),
-                "identity": r.identity,
-                "similarity": r.similarity,
-            } for r in rows]
+        # 7) Fill items for tooltips (include identity & similarity per row). A card has the earlier
+        # group (display order) on the left, so each pair is turned to put that group's receptor
+        # first: a stored row's ref/target follow the build order, which differs for classes G and
+        # L (built as Unclassified, shown before O1).
+        def ref_in_group(r, group):
+            if group['kind'] == 'class':
+                return r.ref_class_id == group['id']
+            return r.protein_ref_id == group['id']
+
+        def pack_rows(rows, left_group):
+            packed = []
+            for r in rows:
+                ref, target = r.protein_ref, r.protein_target
+                if not ref_in_group(r, left_group):
+                    ref, target = target, ref
+                packed.append({
+                    "ref":     self.pack_hover(ref),
+                    "target":  self.pack_hover(target),
+                    "identity": r.identity,
+                    "similarity": r.similarity,
+                })
+            return packed
 
         for i in range(n):
             for j in range(n):
@@ -2384,10 +2388,17 @@ class CrossClassSimilarity(ClassSimilarityDataMixin):
                     key = (min(a['id'], b['id']), max(a['id'], b['id']))
                     rows = pp_ties[metric].get(key, [])
 
-                matrix[i][j]["items"] = pack_rows(rows)
+                matrix[i][j]["items"] = pack_rows(rows, groups[min(i, j)])
 
         # 8) Context
         context["classes"] = [g["display"] for g in groups]
+        # Class code per group ("U" for the unclassified receptors), so the page takes each class's
+        # colour from common/class_colors.py instead of parsing the display name
+        context["class_codes_json"] = json.dumps([
+            GPCR_CLASS_CODE_BY_SLUG.get(self.CLASS_CODE_BY_NAME.get(g["display"]), "U")
+            if g["kind"] == "class" else "U"
+            for g in groups
+        ])
         context["matrix_json"] = json.dumps(matrix)
         return context
 
@@ -2423,7 +2434,7 @@ class ReceptorFamilyVisualizationDetail(ClassificationVisualizationMixin, ClassS
     def dispatch(self, request, *args, **kwargs):
         family_key = kwargs.get("family_key")
         family_entry, family_catalog = self.get_receptor_family_entry(family_key)
-        if not family_entry:
+        if not family_entry or all(key in self.HIDDEN_CLASS_KEYS for key in family_entry["class_keys"]):
             raise Http404("Unknown receptor family visualization")
         self.family_entry = family_entry
         self.family_catalog = family_catalog
@@ -2543,7 +2554,6 @@ class ReceptorFamilyVisualizationDetail(ClassificationVisualizationMixin, ClassS
                     "note": "No human receptors were found for this receptor family.",
                     "classes": self.family_entry.get("class_labels", []),
                     "chemotypes": self.family_entry.get("chemotypes", []),
-                    "modality_groups": self.family_entry.get("modality_groups", []),
                 },
             }
 
@@ -2574,7 +2584,6 @@ class ReceptorFamilyVisualizationDetail(ClassificationVisualizationMixin, ClassS
                 "class_key": class_info["key"],
                 "family": family_label,
                 "chemotypes": self.family_entry.get("chemotypes", []),
-                "modality_groups": self.family_entry.get("modality_groups", []),
                 "color": class_info["color"],
                 "x": float(coords[idx, 0]),
                 "y": float(coords[idx, 1]),
@@ -2590,7 +2599,6 @@ class ReceptorFamilyVisualizationDetail(ClassificationVisualizationMixin, ClassS
                 "note": "Sequence-similarity t-SNE computed on load for this receptor family.",
                 "classes": self.family_entry.get("class_labels", []),
                 "chemotypes": self.family_entry.get("chemotypes", []),
-                "modality_groups": self.family_entry.get("modality_groups", []),
             },
         }
 
@@ -2609,8 +2617,8 @@ class ReceptorFamilyVisualizationDetail(ClassificationVisualizationMixin, ClassS
                 "note": "No human receptors were found for this receptor family.",
                 "classes": self.family_entry.get("class_labels", []),
                 "chemotypes": self.family_entry.get("chemotypes", []),
-                "modality_groups": self.family_entry.get("modality_groups", []),
             })
+            payload["meta"].pop("modality_groups", None)  # the persisted (build-time) high level; not shown
             return payload
 
         protein_ids = [protein.id for protein in proteins]
@@ -2666,8 +2674,8 @@ class ReceptorFamilyVisualizationDetail(ClassificationVisualizationMixin, ClassS
             "n_points": len(proteins),
             "classes": self.family_entry.get("class_labels", []),
             "chemotypes": self.family_entry.get("chemotypes", []),
-            "modality_groups": self.family_entry.get("modality_groups", []),
         })
+        payload["meta"].pop("modality_groups", None)  # the persisted (build-time) high level; not shown
         payload["entities"] = entities
         payload["matrix"] = matrix_rows
         return payload
@@ -2689,7 +2697,6 @@ class ReceptorFamilyVisualizationDetail(ClassificationVisualizationMixin, ClassS
                 "n_points": 0,
                 "classes": self.family_entry.get("class_labels", []),
                 "chemotypes": self.family_entry.get("chemotypes", []),
-                "modality_groups": self.family_entry.get("modality_groups", []),
                 "note": "No persisted family tree payload is available yet. Run build_treenetwork during the data build.",
             },
         }
@@ -3346,11 +3353,11 @@ class StructureSim(ClassificationVisualizationMixin, TemplateView):
                 Q(protein_target_id__in=ref_ids)
             ) & Q(protein_ref__species_id=1, protein_target__species_id=1)
 
-        pair_qs = (
-            similarity_model.objects
-            .filter(pair_filter)
-            .values('protein_ref_id', 'protein_target_id', 'similarity', 'identity')
-        )
+        # Neighbours from the hidden classes are left out like their points
+        pair_qs = self.exclude_hidden_classes(
+            self.exclude_hidden_classes(similarity_model.objects.filter(pair_filter), "protein_ref__family__slug"),
+            "protein_target__family__slug",
+        ).values('protein_ref_id', 'protein_target_id', 'similarity', 'identity')
 
         for rec in pair_qs.iterator():
             a = rec.get('protein_ref_id')
@@ -3532,10 +3539,10 @@ class StructureSim(ClassificationVisualizationMixin, TemplateView):
     def _protein_annotations_db(self, protein, pf_class_map):
         """
         Return annotation keys expected by `StructureSim.html` JavaScript:
-        Class, Receptor family, Chemotype, Modality, Sense.
+        Class, Receptor family, Chemotype (the DB chemotype, shown as Modality), Sense.
         """
         if protein is None:
-            return {'Class': "", 'Receptor family': "", 'Chemotype': "", 'Modality': "", 'Sense': ""}
+            return {'Class': "", 'Receptor family': "", 'Chemotype': "", 'Sense': ""}
 
         pf = getattr(protein, 'family', None)
 
@@ -3555,7 +3562,6 @@ class StructureSim(ClassificationVisualizationMixin, TemplateView):
             clazz = ""
 
         chemotype = ""
-        modality = ""
         sense = ""
 
         cur = pf
@@ -3565,7 +3571,6 @@ class StructureSim(ClassificationVisualizationMixin, TemplateView):
             rec = pf_class_map.get(cur.id)
             if rec:
                 chemotype = rec.get('Chemotype', "") or ""
-                modality = rec.get('Modality', "") or ""
                 sense = rec.get('Sense', "") or ""
                 break
             cur = getattr(cur, 'parent', None)
@@ -3583,7 +3588,6 @@ class StructureSim(ClassificationVisualizationMixin, TemplateView):
             'Class': clazz,
             'Receptor family': receptor_family,
             'Chemotype': chemotype,
-            'Modality': modality,
             'Sense': sense,
         }
 
@@ -3654,6 +3658,7 @@ class StructureSim(ClassificationVisualizationMixin, TemplateView):
 
         if filter_entry_names:
             rows = rows.filter(protein__entry_name__in=filter_entry_names)
+        rows = self.exclude_hidden_classes(rows, "protein__family__slug")
 
         # Avoid N+1 for gene lookups: build a single mapping.
         protein_ids = list(rows.values_list('protein_id', flat=True))
@@ -3749,6 +3754,7 @@ class StructureSim(ClassificationVisualizationMixin, TemplateView):
 
         if filter_entry_names:
             rows = rows.filter(protein__entry_name__in=filter_entry_names)
+        rows = self.exclude_hidden_classes(rows, "protein__family__slug")
 
         # Avoid N+1 for gene lookups: build a single mapping.
         protein_ids = list(rows.values_list('protein_id', flat=True))
@@ -3803,7 +3809,7 @@ class StructureSim(ClassificationVisualizationMixin, TemplateView):
         }
         # DB-only mode: coordinates must exist; otherwise instruct user to build them.
         # The structure datasets are only required for the unfiltered all-classes view -- a filtered
-        # (e.g. cross-class modality/chemotype) selection may legitimately have no structures; the
+        # (e.g. cross-class modality) selection may legitimately have no structures; the
         # page then just disables those sources.
         require_structures = (not is_class_scoped) and not filter_entry_names
         missing = []

@@ -337,7 +337,6 @@
           point.display_name,
           point.class_label,
           (point.chemotypes || []).join(", "),
-          (point.modality_groups || []).join(", "),
           point.protein_url
         ];
       }),
@@ -345,8 +344,7 @@
         "<b>%{text}</b>",
         "%{customdata[1]}",
         "Class: %{customdata[2]}",
-        "Chemotype: %{customdata[3]}",
-        "Modality: %{customdata[4]}",
+        "Modality: %{customdata[3]}",
         "<extra></extra>"
       ].join("<br>"),
       text: familyClusterPayload.points.map(function(point) { return point.label; }),

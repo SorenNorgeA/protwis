@@ -5,7 +5,14 @@
 // Prevent dropdown close on click inside
 $(document).on('click', '.dropdown-menu', function (e) { e.stopPropagation(); });
 
-const { normKey, fnv1a32, stableColorForKey, CLASS_COLORS: CLASS_COLORS_TREE, CHEMOTYPE_COLORS: CHEMOTYPE_COLORS_TREE, MODALITY_COLORS: MODALITY_COLORS_FIXED, CHEMOTYPE_FALLBACK_PALETTE, getChemotypeColor } = window.ClassificationCore;
+const { normKey, fnv1a32, stableColorForKey, CLASS_COLORS: CLASS_COLORS_TREE, CHEMOTYPE_COLORS: CHEMOTYPE_COLORS_TREE, CHEMOTYPE_FALLBACK_PALETTE, getChemotypeColor } = window.ClassificationCore;
+
+// Colour-by keys are also the receptor fields they read; the shown name differs for "Chemotype", the DB chemotype,
+// which the pages call Modality (the DB's high-level modality is not shown).
+const COLOR_BY_LABELS = { "Chemotype": "Modality" };
+function colorByLabel(colorBy) {
+  return COLOR_BY_LABELS[colorBy] || colorBy;
+}
 
 const WHEEL_DATA = window.CLASSIFICATION_WHEEL_DATA || {};
 const wheelData = {
@@ -127,8 +134,6 @@ function extractUniqueCategories(type, fieldName) {
   return Array.from(vals).sort((a, b) => a.localeCompare(b));
 }
 
-const CLASSIC_MODALITIES = extractUniqueCategories("classic", "Modality");
-const ODORANT_MODALITIES = extractUniqueCategories("odorant", "Modality");
 const CLASSIC_CHEMOTYPES = extractUniqueCategories("classic", "Chemotype");
 const ODORANT_CHEMOTYPES = extractUniqueCategories("odorant", "Chemotype");
 const CLASSIC_SENSES = extractUniqueCategories("classic", "Sense");
@@ -136,8 +141,8 @@ const ODORANT_SENSES = extractUniqueCategories("odorant", "Sense");
 const CLASSIC_RECEPTOR_FAMILIES = extractUniqueCategories("classic", "Receptor family");
 const ODORANT_RECEPTOR_FAMILIES_DYNAMIC = extractUniqueCategories("odorant", "Receptor family");
 
-// Fixed palettes (curated). Modality (high level) colors (MODALITY_COLORS_FIXED) come from
-// common/modality_colors.py via core.js.
+// Fixed palettes (curated). Modality (the DB chemotype) colors come from common/modality_colors.py via
+// core.js (getChemotypeColor).
 const SENSE_COLORS_FIXED = {
   "Sight": "#ff7f00",
   "Taste": "#377eb8",
@@ -171,10 +176,9 @@ const coloringSchemes = {
     "L": CLASS_COLORS_TREE["L"],
     "T2": CLASS_COLORS_TREE["T2"],
     "V1": CLASS_COLORS_TREE["V1"],
-    "U": CLASS_COLORS_TREE["U"],
+    // No "U": class U is left out of the wheel while hidden (HIDDEN_CLASS_KEYS in classification/views.py)
   },
   "Chemotype": buildSchemeFromCategories(CLASSIC_CHEMOTYPES, getChemotypeColor),
-  "Modality": buildSchemeFromCategories(CLASSIC_MODALITIES, (m) => MODALITY_COLORS_FIXED[m] || stableColorForKey(m, CHEMOTYPE_FALLBACK_PALETTE)),
   "Receptor family": generateCategoryColors(CLASSIC_RECEPTOR_FAMILIES),
   "Sense": buildSenseScheme(CLASSIC_SENSES),
 };
@@ -193,7 +197,6 @@ const coloringSchemesOdorant = {
     "O2": CLASS_COLORS_TREE["O2"]
   },
   "Chemotype": buildSchemeFromCategories(ODORANT_CHEMOTYPES, getChemotypeColor),
-  "Modality": buildSchemeFromCategories(ODORANT_MODALITIES, (m) => MODALITY_COLORS_FIXED[m] || stableColorForKey(m, CHEMOTYPE_FALLBACK_PALETTE)),
   // Keep odorant receptor-family coloring the same behavior as before (generated).
   "Receptor family": generateCategoryColors(ODORANT_RECEPTOR_FAMILIES),
   "Sense": buildSenseScheme(ODORANT_SENSES),
@@ -205,7 +208,7 @@ const coloringSchemesOdorant = {
 function getLastLegendLabelForColorBy(colorBy) {
   const cb = normKey(colorBy);
   if (cb === "Class") return "U";
-  if (cb === "Modality" || cb === "Chemotype") return "Orphan";  // ClassificationV2 label (was "Orphan receptors")
+  if (cb === "Chemotype") return "Orphan";  // ClassificationV2 label (was "Orphan receptors")
   if (cb === "Sense") return "Unknown";
   return null;
 }
@@ -249,7 +252,7 @@ function applyColoring(type) {
           const receptor = receptors[recKey];
           let categoryValue = normKey(receptor ? receptor[colorBy] : "");
           // Normalize missing values into a consistent bucket so they are colorable/togglable.
-          if (!categoryValue && (colorBy === "Chemotype" || colorBy === "Modality" || colorBy === "Sense")) {
+          if (!categoryValue && (colorBy === "Chemotype" || colorBy === "Sense")) {
             categoryValue = "Unknown";
           }
 
@@ -353,34 +356,79 @@ function rebuildWheelLegend(locationId, wheelType) {
   const circleRadius = Math.round(fontSizeNumber * 0.4);
 
   if (mode === "row") {
-    let x = startX, y = startY;
-    const maxItemWidth = baseWidth - 100;
-    labels.forEach(label => {
+    // Balanced rows: as many rows as greedy wrapping would need, but with the labels spread evenly over
+    // them (earlier rows take the extra one), e.g. 9 labels -> 5 + 4 rather than 7 + 2. The rows line up
+    // in columns when that still fits in that many rows (short legends such as Modality); otherwise each
+    // row is packed at its own widths (long legends such as Receptor family keep their height). Every row
+    // starts at the same x; the whole group is centred under the wheel below.
+    const maxRowWidth = baseWidth - 100; // same usable width as before (startX .. baseWidth - 50)
+    const items = labels.map(label => {
       const displayLabel = displayLegendLabel(label, colorBy);
       tempText.text(displayLabel);
       const labelWidth = tempText.node()?.getComputedTextLength() || 0;
-      const fixedWidth = circleRadius * 2 + padding + labelWidth + 20;
-      if (x + fixedWidth > baseWidth - 50) {
-        x = startX;
-        y += spacingY;
+      return { label, displayLabel, width: circleRadius * 2 + padding + labelWidth + 20 };
+    });
+
+    let greedyRows = 1, lineWidth = 0;
+    items.forEach(item => {
+      if (lineWidth > 0 && lineWidth + item.width > maxRowWidth) {
+        greedyRows += 1;
+        lineWidth = 0;
       }
-      // Follow wheel legend convention: place circle at y, text at y+4.
-      const cy = y;
-      legendGroup.append("circle")
-        .attr("cx", x)
-        .attr("cy", cy)
-        .attr("r", circleRadius)
-        .style("fill", colorForLabel(label))
-        .style("stroke", "black");
+      lineWidth += item.width;
+    });
 
-      legendGroup.append("text")
-        .attr("x", x + circleRadius + 6)
-        .attr("y", cy + 4)
-        .style("font-size", fontSize)
-        .style("font-family", fontFamily)
-        .text(displayLabel);
+    function splitEvenly(rowCount) {
+      const base = Math.floor(items.length / rowCount);
+      const extra = items.length % rowCount;
+      const rows = [];
+      let start = 0;
+      for (let r = 0; r < rowCount; r++) {
+        const count = base + (r < extra ? 1 : 0);
+        rows.push(items.slice(start, start + count));
+        start += count;
+      }
+      return rows;
+    }
+    const rowWidth = row => row.reduce((sum, item) => sum + item.width, 0);
 
-      x += fixedWidth;
+    let legendRows = items.map(item => [item]);
+    let colWidths = null; // null = each row packed at its own widths
+    for (let rowCount = greedyRows; rowCount <= items.length; rowCount++) {
+      const rows = splitEvenly(rowCount);
+      const aligned = rows[0].map((_, c) => Math.max(...rows.map(row => (row[c] ? row[c].width : 0))));
+      if (aligned.reduce((sum, w) => sum + w, 0) <= maxRowWidth) {
+        legendRows = rows;
+        colWidths = aligned;
+        break;
+      }
+      if (rows.every(row => rowWidth(row) <= maxRowWidth)) {
+        legendRows = rows;
+        break;
+      }
+    }
+
+    legendRows.forEach((row, r) => {
+      const cy = startY + r * spacingY;
+      let x = startX;
+      row.forEach((item, c) => {
+        // Follow wheel legend convention: place circle at y, text at y+4.
+        legendGroup.append("circle")
+          .attr("cx", x)
+          .attr("cy", cy)
+          .attr("r", circleRadius)
+          .style("fill", colorForLabel(item.label))
+          .style("stroke", "black");
+
+        legendGroup.append("text")
+          .attr("x", x + circleRadius + 6)
+          .attr("y", cy + 4)
+          .style("font-size", fontSize)
+          .style("font-family", fontFamily)
+          .text(item.displayLabel);
+
+        x += colWidths ? colWidths[c] : item.width;
+      });
     });
   } else {
     // columns
@@ -533,7 +581,6 @@ function initActiveCategories() {
 const customizeMenuWidths = {
   "Class": 200,
   "Chemotype": 350,
-  "Modality": 260,
   "Receptor family": 350,
   "Sense": 230
 };
@@ -572,7 +619,7 @@ function initCustomizeColorPickers(type, containerId) {
   pickerContainer.innerHTML = `
     <div class="panel-header panel-grid">
       <input type="checkbox" id="${containerId}-selectall" aria-label="Toggle all">
-      <div class="header-title">${colorBy}</div>
+      <div class="header-title">${colorByLabel(colorBy)}</div>
     </div>
     <div class="color-grid" id="${containerId}-grid"></div>
   `;

@@ -8,17 +8,15 @@
   --cv-column-gap: 18px;
   --cv-class-root-width: 40%;
   --cv-class-tree-root-width: 35%;
-  --cv-modality-label-width: 180px;
   --cv-static-box-width: 540px;
   --cv-static-box-padding: 14px;
   --cv-header-width: 180px;
   --cv-header-width-wide: 270px;
   --cv-superfamily-header-offset: 4px;
-  --cv-modality-header-offset: 14px;
   --cv-color-superfamily: #22508e;
   --cv-color-class: #3171ae;
   --cv-color-family: #6698cb;
-  --cv-color-modality: #3d713f;
+  --cv-color-modality: #74b255;
   --cv-color-chemotype: #74b255;
 }
 
@@ -59,10 +57,6 @@
 
 .cv-panel-heading-grid--class {
   grid-template-columns: minmax(0, var(--cv-class-root-width)) minmax(0, calc(100% - var(--cv-class-root-width)));
-}
-
-.cv-panel-heading-grid--modality {
-  grid-template-columns: minmax(0, var(--cv-modality-label-width)) minmax(0, 1fr);
 }
 
 .cv-heading-box {
@@ -181,11 +175,6 @@
 
 .cv-heading-box--modality {
   background: var(--cv-color-modality);
-  transform: translateX(var(--cv-modality-header-offset));
-}
-
-.cv-heading-box--chemotype {
-  background: var(--cv-color-chemotype);
 }
 
 .cv-family-tree-shell {
@@ -757,46 +746,23 @@
   opacity: 0.85;
 }
 
+/* Modality column: one button per modality (the DB chemotype), no levels and no connectors */
 .cv-modality-list {
   position: relative;
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.cv-modality-row {
-  display: grid;
-  grid-template-columns: minmax(0, var(--cv-modality-label-width)) minmax(0, 1fr);
-  column-gap: var(--cv-column-gap);
-  align-items: center;
-}
-
-.cv-modality-node {
-  position: relative;
-}
-
-.cv-modality-node .btn {
-  width: 100%;
-  white-space: normal;
-  text-align: left;
-}
-
-.cv-chemotype-list {
-  position: relative;
-  display: flex;
-  flex-direction: column;
   gap: 8px;
-  min-width: 0;
-  padding-left: var(--cv-column-gap);
+  width: min(100%, var(--cv-header-width-wide));
+  margin: 0 auto;
 }
 
-.cv-chemotype-item {
+.cv-modality-item {
   position: relative;
   min-width: 0;
 }
 
-.cv-chemotype-item .btn {
+.cv-modality-item .btn {
   width: 100%;
   text-align: left;
   white-space: normal;
@@ -811,8 +777,7 @@
   }
 
   .cv-panel-heading-grid,
-  .cv-panel-heading-grid--class,
-  .cv-panel-heading-grid--modality {
+  .cv-panel-heading-grid--class {
     grid-template-columns: 1fr;
   }
 
@@ -820,8 +785,7 @@
     padding-left: 0;
   }
 
-  .cv-heading-box--superfamily,
-  .cv-heading-box--modality {
+  .cv-heading-box--superfamily {
     transform: none;
   }
 
@@ -833,8 +797,7 @@
     grid-template-columns: 1fr;
   }
 
-  .cv-class-tree,
-  .cv-modality-row {
+  .cv-class-tree {
     grid-template-columns: 1fr;
     row-gap: 12px;
   }
@@ -850,18 +813,14 @@
   .cv-family-chemotype-families::before,
   .cv-family-chemotype-families::after,
   .cv-family-chemotype-family::before,
-  .cv-modality-node::after,
   .cv-branch-list::before,
-  .cv-branch-row::before,
-  .cv-chemotype-list::before,
-  .cv-chemotype-item::before {
+  .cv-branch-row::before {
     display: none;
   }
 
   .cv-family-class-content,
   .cv-family-chemotype-families,
-  .cv-branch-list,
-  .cv-chemotype-list {
+  .cv-branch-list {
     padding-left: 0;
     margin-top: 12px;
     margin-left: 0;
@@ -905,13 +864,8 @@
 
     <div class="cv-panel">
       <div class="cv-panel-header">
-        <div class="cv-panel-heading-grid cv-panel-heading-grid--modality" aria-label="Modality and chemotype headers">
-          <div class="cv-heading-slot">
-            <div class="cv-heading-box cv-heading-box--modality">Modality (high)</div>
-          </div>
-          <div class="cv-heading-slot cv-heading-slot--branch">
-            <div class="cv-heading-box cv-heading-box--chemotype">Modality (low)</div>
-          </div>
+        <div class="cv-panel-heading-single">
+          <div class="cv-heading-box cv-heading-box--modality">Modality</div>
         </div>
       </div>
       <div id="cvModalityColumn" class="cv-column-mount"></div>
@@ -938,7 +892,6 @@
   let familyTreeShell = null;
   let familyTreeContent = null;
   let modalityTreeShell = null;
-  let modalityTreeContent = null;
   let staticConnectorDrawFrame = null;
   let staticConnectorFollowupFrame = null;
   let syncAlignmentFrame = null;
@@ -1090,54 +1043,24 @@
     classMount.appendChild(classTreeShell);
   }
 
+  // Modality column: one button per modality (the DB chemotype), each opening its tree page
   function renderModalityColumn() {
     modalityMount.innerHTML = "";
     modalityTreeShell = document.createElement("div");
-    modalityTreeShell.className = "cv-column-tree-shell cv-static-column-box";
-    const svg = createSvgElement("svg");
-    svg.setAttribute("class", "cv-column-connectors cv-modality-connectors");
-    const connectorLayer = createSvgElement("g");
-    connectorLayer.setAttribute("class", "cv-column-connector-layer cv-modality-connector-layer");
-    svg.appendChild(connectorLayer);
-    modalityTreeShell.appendChild(svg);
+    modalityTreeShell.className = "cv-column-tree-shell cv-static-column-box cv-class-tree-shell-balanced";
 
     const list = document.createElement("div");
     list.className = "cv-modality-list";
-    modalityTreeContent = list;
-
-    (payload.modalityBranches || []).forEach(function(branch) {
-      const row = document.createElement("div");
-      row.className = "cv-modality-row";
-      row.setAttribute("data-modality-theme", branch.theme_key || "");
-
-      const nodeWrap = document.createElement("div");
-      nodeWrap.className = "cv-modality-node";
-      nodeWrap.appendChild(createNodeButton({
+    (payload.modalities || []).forEach(function(modality) {
+      const item = document.createElement("div");
+      item.className = "cv-modality-item";
+      item.appendChild(createNodeButton({
         tagName: "a",
         role: "modality",
-        branchTheme: branch.theme_key,
-        label: branch.label,
-        url: branch.url,
+        label: modality.label,
+        url: modality.url,
       }));
-
-      const chemotypeList = document.createElement("div");
-      chemotypeList.className = "cv-chemotype-list";
-      (branch.chemotypes || []).forEach(function(chemotype) {
-        const item = document.createElement("div");
-        item.className = "cv-chemotype-item";
-        item.appendChild(createNodeButton({
-          tagName: "a",
-          role: "chemotype",
-          branchTheme: chemotype.modality_theme || branch.theme_key,
-          label: chemotype.label,
-          url: chemotype.url,
-        }));
-        chemotypeList.appendChild(item);
-      });
-
-      row.appendChild(nodeWrap);
-      row.appendChild(chemotypeList);
-      list.appendChild(row);
+      list.appendChild(item);
     });
 
     modalityTreeShell.appendChild(list);
@@ -1414,7 +1337,10 @@
 
     function renderClassSelector() {
       selector.innerHTML = "";
-      browserClassOrder.forEach(function(classKey) {
+      // Only the classes the server sends (it leaves out the hidden ones, e.g. U)
+      browserClassOrder.filter(function(classKey) {
+        return Boolean(browserNodeByKey[classKey]);
+      }).forEach(function(classKey) {
         const button = createNodeButton({
           tagName: "button",
           role: "class",
@@ -1474,11 +1400,11 @@
       chemotypePanel.appendChild(grid);
       target.appendChild(chemotypePanel);
       if (!chemotypes.length) {
-        target.appendChild(renderEmptyState("No chemotypes are available for this class."));
+        target.appendChild(renderEmptyState("No modalities are available for this class."));
         return;
       }
       if (!activeChemotype) {
-        target.appendChild(renderEmptyState("Select a chemotype to browse receptor families."));
+        target.appendChild(renderEmptyState("Select a modality to browse receptor families."));
         return;
       }
     }
@@ -1571,45 +1497,8 @@
     });
   }
 
-  function drawModalityConnectors() {
-    if (!modalityTreeShell || !modalityTreeContent) return;
-
-    const shellRect = modalityTreeShell.getBoundingClientRect();
-    const layer = sizeConnectorLayer(
-      modalityTreeShell,
-      modalityTreeContent,
-      ".cv-modality-connectors",
-      ".cv-modality-connector-layer"
-    );
-
-    Array.prototype.slice.call(modalityTreeContent.querySelectorAll(".cv-modality-row")).forEach(function(row) {
-      const modalityButton = row.querySelector(".cv-modality-node .cv-node-btn");
-      const chemotypeButtons = Array.prototype.slice.call(row.querySelectorAll(".cv-chemotype-item .cv-node-btn"));
-      if (!modalityButton || !chemotypeButtons.length) return;
-
-      const modalityRect = relRect(modalityButton, shellRect);
-      const chemotypeRects = chemotypeButtons.map(function(button) {
-        return relRect(button, shellRect);
-      });
-      const spineX = chemotypeRects[0].left - 18;
-      const modalityY = modalityRect.top + (modalityRect.height / 2);
-      const firstY = chemotypeRects[0].top + (chemotypeRects[0].height / 2);
-      const lastY = chemotypeRects[chemotypeRects.length - 1].top + (chemotypeRects[chemotypeRects.length - 1].height / 2);
-      const spineTop = Math.min(modalityY, firstY);
-      const spineBottom = Math.max(modalityY, lastY);
-
-      appendConnectorLine(layer, "cv-connector-line", modalityRect.right, modalityY, spineX, modalityY);
-      appendConnectorLine(layer, "cv-connector-line", spineX, spineTop, spineX, spineBottom);
-      chemotypeRects.forEach(function(rect) {
-        const branchY = rect.top + (rect.height / 2);
-        appendConnectorLine(layer, "cv-connector-line", spineX, branchY, rect.left, branchY);
-      });
-    });
-  }
-
   function drawStaticConnectors() {
     drawClassConnectors();
-    drawModalityConnectors();
   }
 
   function queueStaticConnectorDraw() {

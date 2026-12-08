@@ -3331,30 +3331,43 @@ function DrawGPCRomeWheel(Data, location, GPCRome_styling) {
     // Get the image URL from the data-attribute
     const imageUrl = document.getElementById("image-container").getAttribute("data-image-url");
 
-    if (showIcon) {
-        var img = new Image();
-        img.crossOrigin = "Anonymous";  // Ensure cross-origin handling
-        img.src = imageUrl;
-
-        img.onload = function() {
-            var canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
-            var context = canvas.getContext('2d');
-            context.drawImage(img, 0, 0);
-
-            // Convert the image to a base64-encoded string
-            var dataUrl = canvas.toDataURL('image/png');
-
-            // Append the image to the SVG using 'xlink:href' (D3 v4 compatible)
-            svg.append("image")
-                .attr("xlink:href", dataUrl)  // Use 'xlink:href' for D3 v4 compatibility
-                .attr("x", 0)  // Top-left corner
-                .attr("y", -30)  // Top-left corner
-                .attr("width", 210)  // Set width for the image
-                .attr("height", 210)  // Set height for the image
-                .attr("class", "toggle-image");  // Add a class to control visibility
-        };
+    if (showIcon && imageUrl) {
+        // Embed the icon file as a data URL (not a link to the static path): the SVG/PNG
+        // downloads serialize this <svg>, and an external href would be missing from both.
+        // Read the file's bytes as they are, with no canvas step, so an SVG icon stays vector.
+        // The .svg check forces the MIME type in case the server doesn't send image/svg+xml.
+        const isSvgIcon = /\.svg(\?|#|$)/i.test(imageUrl);
+        fetch(imageUrl)
+            .then(function (response) {
+                if (!response.ok) throw new Error("HTTP " + response.status);
+                return response.blob();
+            })
+            .then(function (blob) {
+                if (isSvgIcon && blob.type !== "image/svg+xml") {
+                    blob = new Blob([blob], { type: "image/svg+xml" });
+                }
+                return new Promise(function (resolve, reject) {
+                    const reader = new FileReader();
+                    reader.onload = function () { resolve(reader.result); };
+                    reader.onerror = reject;
+                    reader.readAsDataURL(blob);
+                });
+            })
+            .then(function (dataUrl) {
+                // Append the image to the SVG using 'xlink:href' (D3 v4 compatible).
+                // The 210x210 box keeps its default preserveAspectRatio (xMidYMid meet),
+                // so an icon of any aspect ratio fits inside it without distortion.
+                svg.append("image")
+                    .attr("xlink:href", dataUrl)
+                    .attr("x", 0)  // Top-left corner
+                    .attr("y", -30)  // Top-left corner
+                    .attr("width", 240)
+                    .attr("height", 240)
+                    .attr("class", "toggle-image");  // Add a class to control visibility
+            })
+            .catch(function (err) {
+                console.warn("GPCRome wheel: could not load the legend icon", imageUrl, err);
+            });
     }
     // Trailing per-circle arguments to Draw_a_GPCRome, tuned by eye (no formula derives any of
     // these from radius): SeamGapStartDegrees/SeamGapStopDegrees are the plain-degree widths of

@@ -30,15 +30,8 @@
   },
   {
     "column_group": "Classification",
-    "json_id": "modality",
-    "title": "Modality",
-    "data_type": "textselect",
-    "allow_filter": true
-  },
-  {
-    "column_group": "Classification",
     "json_id": "chemotype",
-    "title": "Chemotype",
+    "title": "Modality",
     "data_type": "textselect",
     "allow_filter": true
   },

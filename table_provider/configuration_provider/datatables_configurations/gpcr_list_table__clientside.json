@@ -26,7 +26,7 @@
   "nullValuePlaceholder": "-",
   "showCategoryCounts": true,
   "buttons": [ "clear_filters_default", "excel_default" ],
-  "localStorageKey": "gpcr_list_table_clientside",
+  "localStorageKey": "gpcr_list_table_clientside_v2",
   "localStorageDurationDays": 7,
   "fixedWidthTable": true
 }

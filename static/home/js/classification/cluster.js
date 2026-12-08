@@ -307,7 +307,10 @@
   // Download (SVG/PNG) of the cluster figure with no class highlighted (all markers and labels
   // at their resting size/opacity). Rendered from a fresh figure object, so the on-screen plot
   // and its hover state are untouched.
-  function downloadClusterImage(format) {
+  // rotateLeft: the "vertical" variant (manuscript figure), the plot turned 90 degrees to the left.
+  // It turns the coordinates, not the image, (x, y) -> (-y, x), and swaps the canvas width and height, so the
+  // layout is the on-screen one rotated while the class labels stay upright and centred on their markers.
+  function downloadClusterImage(format, rotateLeft) {
     if (!clusterPlotEl || !clusterPlotEl.data || !clusterPlotEl._fullLayout) return;
     const points = scatterPoints();
     if (!points.length) return;
@@ -317,23 +320,35 @@
     data[0].marker.line.width = 1;
     data[1].text = buildBasePlotLabels(points);
     data[1].textfont.size = buildLabelSizes(points, null);
+    if (rotateLeft) {
+      data.forEach(function(trace) {
+        const xs = trace.x;
+        trace.x = trace.y.map(function(y) { return -y; });
+        trace.y = xs.slice();
+      });
+    }
     const layout = JSON.parse(JSON.stringify(clusterPlotEl.layout));
     // The exported image has no Download button, so drop the top margin reserved for it.
     layout.margin.t = 12;
+    // Fit the axes to the (possibly rotated) points, not to the ranges copied from the screen.
+    ['xaxis', 'yaxis'].forEach(function(axis) {
+      delete layout[axis].range;
+      layout[axis].autorange = true;
+    });
     // Keep the on-screen dimensions so marker/label sizes stay proportional to the canvas.
     const width = Math.max(clusterPlotEl._fullLayout.width || 0, 800);
     const height = Math.max(clusterPlotEl._fullLayout.height || 0, 700);
     Plotly.downloadImage({ data: data, layout: layout }, {
       format: format === 'png' ? 'png' : 'svg',
-      width: width,
-      height: height,
+      width: rotateLeft ? height : width,
+      height: rotateLeft ? width : height,
       scale: format === 'png' ? 2 : 1,
-      filename: 'gpcr_superfamily_cluster',
+      filename: rotateLeft ? 'gpcr_superfamily_cluster_vertical' : 'gpcr_superfamily_cluster',
     });
   }
 
   $(document).on('click', '.ncct-cluster-download-btn', function() {
-    downloadClusterImage($(this).data('format'));
+    downloadClusterImage($(this).data('format'), $(this).data('rotate') === 'left');
   });
 
   function renderStatus(payload) {

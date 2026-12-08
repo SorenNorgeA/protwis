@@ -4,15 +4,15 @@
 // window.CLASSIFICATION_LIST_DATA (built by ClassificationVisualizationMixin.build_list_context)
 // and window.ClassificationCore.
 //
-// Hierarchy: Class -> [Chemotype | Modality] -> Receptor family -> Receptor. Class is always
-// the top level; the optional middle layer is only offered when the payload sets allowGrouping
-// (the superfamily page). Label formatting follows the DataMapper List (datamapper.js
+// Hierarchy: Class -> [Modality] -> Receptor family -> Receptor. Class is always the top level;
+// the optional middle layer (the DB chemotype, shown as "Modality"; grouping key "Chemotype")
+// is only offered when the payload sets allowGrouping (the superfamily page). Label formatting follows the DataMapper List (datamapper.js
 // RenderListPlot_Labels -> add_text), but this renderer is self-contained: d3v4 only, no
 // globals, no checkbox-DOM reads.
 (function (window, $) {
   "use strict";
 
-  const { normKey, CLASS_COLORS, MODALITY_COLORS, getChemotypeColor } = window.ClassificationCore;
+  const { CLASS_COLORS, getChemotypeColor } = window.ClassificationCore;
 
   const DATA = window.CLASSIFICATION_LIST_DATA || {};
   const ROWS = DATA.rows || [];
@@ -71,12 +71,12 @@
 
   function buildTree(rows, grouping) {
     const root = makeNode("root", "root", "");
-    const useGroup = ALLOW_GROUPING && (grouping === "Chemotype" || grouping === "Modality");
+    const useGroup = ALLOW_GROUPING && grouping === "Chemotype";
     rows.forEach(row => {
       const classId = "class:" + row.class_key;
       let parent = childOf(root, classId, "class", row.class_title, { classKey: row.class_key });
       if (useGroup) {
-        const groupLabel = grouping === "Chemotype" ? row.chemotype : row.modality;
+        const groupLabel = row.chemotype;
         const groupId = classId + "/" + grouping.toLowerCase() + ":" + groupLabel;
         parent = childOf(parent, groupId, "group", groupLabel, { groupType: grouping });
       }
@@ -167,11 +167,7 @@
   function headerColor(node) {
     if (!state.colorHeaders) return "#000000";
     if (node.kind === "class") return CLASS_COLORS[node.classKey] || "#333333";
-    if (node.kind === "group") {
-      return node.groupType === "Modality"
-        ? (MODALITY_COLORS[normKey(node.label)] || "#555555")
-        : getChemotypeColor(node.label);
-    }
+    if (node.kind === "group") return getChemotypeColor(node.label);
     if (node.kind === "family") return "#333333";
     return "#000000";
   }

@@ -21,7 +21,7 @@
         <li><strong>Dataset</strong>: switch between <strong>Sequence</strong>, <strong>Inactive structures</strong>, and <strong>Active structures</strong>.</li>
         <li><strong>Human only</strong>: this view contains <strong>human receptors only</strong>.</li>
         <li><strong>Structure datasets</strong>: include <strong>representative structures only</strong> (active/inactive sets).</li>
-        <li><strong>Colour by</strong>: recolours points by Class/Chemotype/Receptor family/Modality/Sense.</li>
+        <li><strong>Colour by</strong>: recolours points by Class/Modality/Receptor family/Sense.</li>
         <li><strong>Click</strong> any point to see details in the left-side panel.</li>
         <li><strong>Legend</strong>: click legend items to exclude/include groups in the plot.</li>
       </ul>
@@ -64,9 +64,8 @@
       </button>
       <div class="dropdown-menu" style="min-width: 200px;">
         <button type="button" class="btn btn-primary btn-block ss-colorby-opt" data-key="Class">Class</button>
-        <button type="button" class="btn btn-outline-primary btn-block ss-colorby-opt" data-key="Chemotype">Chemotype</button>
+        <button type="button" class="btn btn-outline-primary btn-block ss-colorby-opt" data-key="Chemotype">Modality</button>
         <button type="button" class="btn btn-outline-primary btn-block ss-colorby-opt" data-key="Receptor family">Receptor family</button>
-        <button type="button" class="btn btn-outline-primary btn-block ss-colorby-opt" data-key="Modality">Modality</button>
         <button type="button" class="btn btn-outline-primary btn-block ss-colorby-opt" data-key="Sense">Sense</button>
       </div>
     </div>
@@ -777,7 +776,7 @@ $(function () {
     "Cl": (window.GPCR_CLASS_COLORS || {}).U
   });
 
-  // Modality (low level = DB chemotype, high level = DB modality) colors: defined once in
+  // Modality colors (the DB chemotype; the only modality level shown): defined once in
   // common/modality_colors.py, exposed by home/base.html. Never re-add a copy here.
   const CHEMOTYPE_COLORS_TREE = window.GPCR_MODALITY_LOW_COLORS || {};
 
@@ -786,8 +785,6 @@ $(function () {
     "#fdbf6f","#ff7f00","#cab2d6","#6a3d9a","#ffff99","#b15928",
     "#66c2a5","#fc8d62"
   ];
-
-  const MODALITY_COLORS_FIXED = window.GPCR_MODALITY_HIGH_COLORS || {};
 
   const SENSE_COLORS_FIXED = {
     "Sight": "#ff7f00",
@@ -950,7 +947,6 @@ $(function () {
 
   function normalizedCategoryForKey(colorKey, point) {
     if (colorKey === 'Class') return normClassCodeFromString(point.Class || '');
-    if (colorKey === 'Modality') return normalizeUnknownBucket(point.Modality);
     if (colorKey === 'Sense') return normalizeUnknownBucket(point.Sense);
     if (colorKey === 'Chemotype') return normKey(point.Chemotype) || 'Unknown';
     if (colorKey === 'Receptor family') return normalizeReceptorFamily(point['Receptor family']) || 'Unknown';
@@ -989,10 +985,16 @@ $(function () {
     saveColorOverrides();
   }
 
+  // Colour-by keys are the point fields; "Chemotype" (the DB chemotype) is shown as "Modality".
+  const COLOR_KEY_LABELS = { "Chemotype": "Modality" };
+  function colorKeyLabel(key) {
+    return COLOR_KEY_LABELS[key] || key;
+  }
+
   function updateCustomizeHeader() {
     const t = document.getElementById('ssCustomizeTitle');
     if (!t) return;
-    t.textContent = (colorKey || 'Class');
+    t.textContent = colorKeyLabel(colorKey || 'Class');
   }
 
   function applyCustomizeMenuWidth() {
@@ -1003,7 +1005,6 @@ $(function () {
       "Class": Math.round(base * 0.55),
       "Chemotype": Math.round(base * 0.90),
       "Receptor family": Math.round(base * 0.90),
-      "Modality": Math.round(base * 0.85),
       "Sense": Math.round(base * 0.60),
     };
     const w = widths[colorKey] || base;
@@ -1014,10 +1015,6 @@ $(function () {
     if (key === 'Class') {
       const code = normClassCodeFromString(cat);
       return CLASS_COLORS_TREE[code] || CLASS_COLORS_TREE["Unclassified"] || '#999999';
-    }
-    if (key === 'Modality') {
-      const m = normalizeUnknownBucket(cat);
-      return MODALITY_COLORS_FIXED[m] || stableColorForKey(m, CHEMOTYPE_FALLBACK_PALETTE);
     }
     if (key === 'Sense') {
       const s = normalizeUnknownBucket(cat);
@@ -1054,8 +1051,6 @@ $(function () {
   }
 
   function getCategory(point, key) {
-    if (key === 'Modality')
-      return point.Modality || 'Unknown';
     if (key === 'Class')
       return point.Class || 'Unclassified';
     if (key === 'Chemotype')
@@ -1098,11 +1093,6 @@ $(function () {
     if (key === 'Class') {
       const code = normClassCodeFromString(cat);
       return CLASS_COLORS_TREE[code] || CLASS_COLORS_TREE["Unclassified"] || '#999999';
-    }
-
-    if (key === 'Modality') {
-      const m = normalizeUnknownBucket(cat);
-      return MODALITY_COLORS_FIXED[m] || stableColorForKey(m, CHEMOTYPE_FALLBACK_PALETTE);
     }
 
     if (key === 'Sense') {
@@ -1233,8 +1223,7 @@ $(function () {
     if (p && p['Receptor family']) firstRow.push(detailItem('Family', escapeHtml(p['Receptor family'])));
 
     const secondRow = [];
-    if (p && p.Modality) secondRow.push(detailItem('Modality', escapeHtml(p.Modality)));
-    if (p && p.Chemotype) secondRow.push(detailItem('Chemotype', escapeHtml(p.Chemotype)));
+    if (p && p.Chemotype) secondRow.push(detailItem('Modality', escapeHtml(p.Chemotype)));
     if (p && p.Sense) secondRow.push(detailItem('Sense', escapeHtml(p.Sense)));
 
     const rows = [];
@@ -1261,8 +1250,7 @@ $(function () {
     if (receptorParts.length) rows.push('<b>Receptor</b>: ' + receptorParts.join(' | '));
     if (p && p['Receptor family']) rows.push('<b>Receptor family</b>: ' + escapeHtml(p['Receptor family']));
     if (p && p.Class) rows.push('<b>Class</b>: ' + escapeHtml(p.Class));
-    if (p && p.Modality) rows.push('<b>Modality</b>: ' + escapeHtml(p.Modality));
-    if (p && p.Chemotype) rows.push('<b>Chemotype</b>: ' + escapeHtml(p.Chemotype));
+    if (p && p.Chemotype) rows.push('<b>Modality</b>: ' + escapeHtml(p.Chemotype));
     if (p && p.Sense) rows.push('<b>Sense</b>: ' + escapeHtml(p.Sense));
     return rows.join('<br>');
   }
@@ -2144,7 +2132,6 @@ $(function () {
       "Class": Math.round(baseW * 0.25),
       "Chemotype":  Math.round(baseW * 0.50),
       "Receptor family": Math.round(baseW * 0.6),
-      "Modality": Math.round(baseW * 0.45),
       "Sense": Math.round(baseW * 0.40),
     };
     const leftW = legendWidths[colorKey] || baseW;
@@ -2955,7 +2942,7 @@ $(function () {
       btn.classList.remove('btn-outline-primary');
       btn.classList.add('btn-primary');
       colorKey = btn.getAttribute('data-key') || 'Class';
-      if (colorDropBtn) colorDropBtn.childNodes[0].nodeValue = 'Color by: ' + colorKey + ' ';
+      if (colorDropBtn) colorDropBtn.childNodes[0].nodeValue = 'Color by: ' + colorKeyLabel(colorKey) + ' ';
       updateCustomizeHeader();
       buildColorPickerUI();
       render();
@@ -2965,7 +2952,7 @@ $(function () {
 
   // Initialize dropdown button labels to current state
   if (datasetDropBtn) datasetDropBtn.childNodes[0].nodeValue = 'Source: ' + datasetButtonLabel(currentDataset) + ' ';
-  if (colorDropBtn) colorDropBtn.childNodes[0].nodeValue = 'Color by: ' + colorKey + ' ';
+  if (colorDropBtn) colorDropBtn.childNodes[0].nodeValue = 'Color by: ' + colorKeyLabel(colorKey) + ' ';
   updateCustomizeHeader();
   buildColorPickerUI();
 

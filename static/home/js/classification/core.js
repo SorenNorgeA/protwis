@@ -41,12 +41,11 @@
   // Class-symbol -> color. Defined once in common/class_colors.py, exposed by home/base.html.
   const CLASS_COLORS = window.GPCR_CLASS_COLORS || {};
 
-  // Modality colors, defined once in common/modality_colors.py and exposed by home/base.html:
-  // CHEMOTYPE_COLORS = modality (low level), the DB chemotype; MODALITY_COLORS = modality (high
-  // level), the DB modality (the four MODALITY_GROUP_LABELS in classification/views.py). Never
+  // Modality colors, defined once in common/modality_colors.py and exposed by home/base.html.
+  // CHEMOTYPE_COLORS = Modality, the DB chemotype: the only modality level the classification
+  // pages show (since 2026-12-07; the DB's high-level modality is no longer used here). Never
   // re-add a copy here; unknown terms fall back to CHEMOTYPE_FALLBACK_PALETTE.
   const CHEMOTYPE_COLORS = window.GPCR_MODALITY_LOW_COLORS || {};
-  const MODALITY_COLORS = window.GPCR_MODALITY_HIGH_COLORS || {};
 
   const CHEMOTYPE_FALLBACK_PALETTE = [
     "#a6cee3", "#1f78b4", "#b2df8a", "#33a02c", "#fb9a99", "#e31a1c",
@@ -68,7 +67,6 @@
     escapeHtml,
     CLASS_COLORS,
     CHEMOTYPE_COLORS,
-    MODALITY_COLORS,
     CHEMOTYPE_FALLBACK_PALETTE,
     getChemotypeColor,
   };

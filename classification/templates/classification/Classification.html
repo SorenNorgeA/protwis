@@ -124,12 +124,10 @@
                   <tr>
                     <th>Class</th>
                     <th>Receptor family</th>
-                    <th>Modality (high)</th>
-                    <th>Modality (low)</th>
+                    <th>Modality</th>
                     <th>Sense</th>
                   </tr>
                   <tr class="filter-row">
-                    <th data-dt-order="disable"></th>
                     <th data-dt-order="disable"></th>
                     <th data-dt-order="disable"></th>
                     <th data-dt-order="disable"></th>
@@ -148,8 +146,8 @@
       </div>
     </div>
 
-    <!-- ========== 3) MODALITY, HIGH AND LOW LEVEL (table + tree sub-tabs) ==========
-         High level = the DB's modality, low level = the DB's chemotype. -->
+    <!-- ========== 3) MODALITY (table + tree sub-tabs) ==========
+         Modality = the DB's chemotype (the DB's high-level modality is not shown). -->
 
     <div role="tabpanel" class="tab-pane" id="tab-ligand">
       <div class="row ligand-wrapper">
@@ -166,13 +164,11 @@
               <table id="ligandTypeTable" class="table table-bordered table-striped table-hover dt-center" width="100%">
                 <thead>
                   <tr>
-                    <th>Modality (high level)</th>
-                    <th>Modality (low level)</th>
+                    <th>Modality</th>
                     <th>Found in classes</th>
                   </tr>
                   <!-- optional filter row – hook your NorgesDTFilterBuilder here -->
                   <tr class="filter-row">
-                    <th data-dt-order="disable"></th>
                     <th data-dt-order="disable"></th>
                     <th data-dt-order="disable"></th>
                   </tr>
@@ -181,7 +177,7 @@
               </table>
             </div>
 
-            <!-- Modality high level -> low level (-> Receptor family) trees (static/home/js/classification/tree.js).
+            <!-- Modality (-> Receptor family) trees (static/home/js/classification/tree.js).
                  #levels_tree_content is the page's single tree pane: tree.js is bound to its fixed
                  ids, so the Tree pills move it into whichever tab's pane they show (see below). -->
             <div role="tabpanel" class="tab-pane" id="mc-tree">
@@ -243,46 +239,55 @@
     </div>
 
     {# === GRAPHICAL ABSTRACT (temporary; remove with static/home/js/classification/graphical_abstract.js) === #}
-    <div role="tabpanel" class="tab-pane" id="tab-graphical-abstract">
+    <div role="tabpanel" class="tab-pane" id="tab-graphical-abstract" data-receptors-url="{% url 'gpcr_list_table_cached' %}">
       <style>
-        #ga_plot svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+        .ga_plot svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
       </style>
-      <div class="tree-toolbar" style="margin: 20px 0 16px;">
-        <div>
-          <div class="tree-controls-label">Version</div>
-          <div class="btn-group" id="ga_version_group">
-            <button type="button" class="btn btn-sm btn-primary active" data-value="simple">Simple</button>
-            <button type="button" class="btn btn-sm btn-default" data-value="detailed">Detailed</button>
+      <ul class="nav nav-pills" role="tablist" style="margin-top: 20px;">
+        <li class="active"><a href="#ga-pane-abstract" data-toggle="tab" data-ga-figure="abstract">Graphical abstract</a></li>
+        <li><a href="#ga-pane-figure1" data-toggle="tab" data-ga-figure="figure1">Figure 1</a></li>
+      </ul>
+      <div class="tab-content">
+        <div role="tabpanel" class="tab-pane active" id="ga-pane-abstract">
+          <div class="tree-toolbar" style="margin: 16px 0;">
+            <div>
+              <div class="tree-controls-label">Headers</div>
+              <div class="btn-group" id="ga_abstract_headers_group">
+                <button type="button" class="btn btn-sm btn-primary active" data-value="text">Blue text</button>
+                <button type="button" class="btn btn-sm btn-default" data-value="pills">Tinted pills</button>
+              </div>
+            </div>
+            <div>
+              <div class="tree-controls-label">Download</div>
+              <div class="btn-group">
+                <button type="button" class="btn btn-primary btn-sm" data-ga-download="svg" data-ga-figure="abstract">
+                  <span class="glyphicon glyphicon-download"></span> SVG
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" data-ga-download="png" data-ga-figure="abstract">
+                  <span class="glyphicon glyphicon-download"></span> PNG
+                </button>
+              </div>
+            </div>
           </div>
+          <div id="ga_plot_abstract" class="ga_plot"></div>
         </div>
-        <div>
-          <div class="tree-controls-label">Pill color</div>
-          <div class="btn-group" id="ga_coloring_group">
-            <button type="button" class="btn btn-sm btn-primary active" data-value="outline">Outline</button>
-            <button type="button" class="btn btn-sm btn-default" data-value="tinted">Tinted</button>
-            <button type="button" class="btn btn-sm btn-default" data-value="filled">Filled</button>
+        <div role="tabpanel" class="tab-pane" id="ga-pane-figure1">
+          <div class="tree-toolbar" style="margin: 16px 0;">
+            <div>
+              <div class="tree-controls-label">Download</div>
+              <div class="btn-group">
+                <button type="button" class="btn btn-primary btn-sm" data-ga-download="svg" data-ga-figure="figure1">
+                  <span class="glyphicon glyphicon-download"></span> SVG
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" data-ga-download="png" data-ga-figure="figure1">
+                  <span class="glyphicon glyphicon-download"></span> PNG
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-        <div>
-          <div class="tree-controls-label">Tint opacity: <span id="ga_tint_value">50%</span></div>
-          <input id="ga_tint_slider" type="range" min="0" max="100" step="5" value="50" style="width: 140px; margin-bottom: 8px;" disabled>
-        </div>
-        <div>
-          <button id="ga_receptors_toggle" type="button" class="btn btn-sm btn-default" aria-pressed="false">Receptors</button>
-        </div>
-        <div>
-          <div class="tree-controls-label">Download</div>
-          <div class="btn-group">
-            <button id="ga_download_svg" type="button" class="btn btn-primary btn-sm">
-              <span class="glyphicon glyphicon-download"></span> SVG
-            </button>
-            <button id="ga_download_png" type="button" class="btn btn-primary btn-sm">
-              <span class="glyphicon glyphicon-download"></span> PNG
-            </button>
-          </div>
+          <div id="ga_plot_figure1" class="ga_plot"></div>
         </div>
       </div>
-      <div id="ga_plot" data-receptors-url="{% url 'gpcr_list_table_cached' %}"></div>
     </div>
     {# === /GRAPHICAL ABSTRACT === #}
 
@@ -430,18 +435,17 @@
     var ltDT = $('#ligandTypeTable').DataTable({
       data: ligandTypeRows,
       columns: [
-        { data: 'ligand_group' },  // Modality (high level)
-        { data: 'ligand_type' },   // Modality (low level)
+        { data: 'ligand_type' },   // Modality (the DB chemotype)
         { data: 'classes' }
       ],
-      order: [],  // keep the server's row order (high level, then low level) until the user sorts
+      order: [],  // keep the server's row order (alphabetical, Orphan last) until the user sorts
       paging:false, searching:true, ordering:true, info:false,
       autoWidth:false, orderCellsTop:true, dom:'t'
     });
 
     // --- LigandTypeTable: custom filter for "Found in classes" (token-based) ---
     var ltSelectedClasses = [];
-    var classOrder = ["A", "B1", "B2", "C", "D1", "D2", "E", "F", "G", "L", "O1", "O2", "T2", "V1", "V2", "U"];
+    var classOrder = ["A", "B1", "B2", "C", "D1", "D2", "E", "F", "G", "L", "O1", "O2", "T2", "V1", "V2"];
 
     function sortClassSymbols(a, b) {
       var ia = classOrder.indexOf(a);
@@ -473,7 +477,7 @@
         if (settings.nTable.id !== 'ligandTypeTable') return true;
         if (!ltSelectedClasses || ltSelectedClasses.length === 0) return true;
 
-        var tokens = tokenizeClasses(data[2]);
+        var tokens = tokenizeClasses(data[1]);
         // OR semantics: match any selected symbol
         for (var j = 0; j < ltSelectedClasses.length; j++) {
           if (tokens.indexOf(ltSelectedClasses[j]) !== -1) return true;
@@ -488,7 +492,7 @@
       var $filterRow = $('#ligandTypeTable thead tr.filter-row');
       if (!$filterRow.length) return;
 
-      var $cell = $filterRow.children().eq(2); // "Found in classes" column
+      var $cell = $filterRow.children().eq(1); // "Found in classes" column
       var selectId = 'ligandTypeTable_ClassSymbolFilter';
       $cell.html('<select id="' + selectId + '" class="select2" style="width: 80%;"></select>');
 
@@ -537,8 +541,7 @@
       columns: [
         { data: 'class_symbol' },
         { data: 'receptor_family' },
-        { data: 'modality' },
-        { data: 'chemotype' },
+        { data: 'chemotype' },       // Modality (the DB chemotype)
         { data: 'sense' }            // Non-sensory, Olfaction, Taste, ..., Orphan
       ],
       order: [],  // keep the server order (class, then family) until the user sorts
@@ -562,8 +565,8 @@
       createDropdownFilters(dt, config);
     }
 
-    // For ligandTypeTable, we exclude col 2 and add a token-based class symbol filter instead.
-    attachFilters(ltDT, [2]);
+    // For ligandTypeTable, we exclude col 1 ("Found in classes") and add a token-based class symbol filter instead.
+    attachFilters(ltDT, [1]);
     installLtClassesTokenFilter();
     initLtClassesTokenDropdown();
     attachFilters(rfDT);
@@ -605,7 +608,7 @@
   });
 </script>
 
-{# Modality (high/low level) and Receptor families -> Tree sub-tabs #}
+{# Modality and Receptor families -> Tree sub-tabs #}
 <script src="{% static 'home/js/d3.min.js' %}"></script>
 <script>
   window.CLASSIFICATION_TREE_DATA = {
@@ -638,7 +641,7 @@
     sel.dispatchEvent(new Event('change'));
   }
 
-  // Tree pills (Modality (high/low level) tab, Receptor families tab): the pill's own pane and plot.
+  // Tree pills (Modality tab, Receptor families tab): the pill's own pane and plot.
   function showTreeFor(pill) {
     showTree(document.querySelector(pill.getAttribute('href')), pill.getAttribute('data-tree-selection'));
   }

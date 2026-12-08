@@ -1,5 +1,5 @@
 // Classification-tree D3 dendrogram — used by the Detail pages that inline the tree content
-// (a GPCR class/modality/chemotype selection, not the Newick-based phylogenetic tree used
+// (a GPCR class or modality selection, not the Newick-based phylogenetic tree used
 // elsewhere in the app). Reads its data from window.CLASSIFICATION_TREE_DATA and
 // window.ClassificationCore for shared helpers.
 
@@ -18,7 +18,7 @@ const LEAF_DOT_R = 5;
 // Generic cleanup / normalization for display.
 // - Class nodes: drop the "(...)" suffix
 // - Receptor family nodes (second-to-last internal level): strip " receptors" etc.
-// - opts.shortenLeaves: leaves are families/chemotypes too (Modality and chemotype trees), so
+// - opts.shortenLeaves: leaves are families/modalities too (the Levels & terms trees), so
 //   strip " receptors" from them the same way (but keep a "(Class X)" disambiguation suffix).
 function custom_update_tree_data(root, opts) {
     const shortenLeaves = !!(opts && opts.shortenLeaves);
@@ -691,7 +691,7 @@ function custom_draw_dendrogram_curved(data, options, stacked_meta, centerLabel)
     // Use nested dict-based spacing: levelSpacing[type][maxDepth][level] = spacing multiplier
     // Example: levelSpacing["Class"][3][1] = 0.8 means for Class type, maxDepth=3 trees, level 1 uses 80% spacing
     var levelSpacing = options.dendrogramLevelSpacing || {};
-    var plotType = options.plotType || "Class"; // Get the type (Class, Modality, Chemotype)
+    var plotType = options.plotType || "Class"; // Get the type (Class or Chemotype = Modality)
 
     // Helper function to get spacing for a specific level at a given maxDepth
     function getLevelSpacing(level) {
@@ -988,7 +988,7 @@ function custom_draw_dendrogram_straight(data, options, stacked_meta, centerLabe
     });
 
     // Build a map of siblings to create stacked appearance (prevent overlapping)
-    // ONLY for root (depth 0) to level 1 connections (Class/Modality/Chemotype)
+    // ONLY for root (depth 0) to level 1 connections (Class/Modality)
     // Do NOT apply stacking for receptor families or leaves
     var rootNode = nodes.find(function(n) { return n.depth === 0; });
     var rootX = rootNode ? rootNode.x : 0;
@@ -1383,7 +1383,7 @@ function custom_changeLeavesLabels(location, value, dict, styling_dict) {
 // ========================
 // === Initialize data  ===
 // ========================
-const { normKey, fnv1a32, stableColorForKey, CLASS_COLORS, CHEMOTYPE_COLORS, MODALITY_COLORS, CHEMOTYPE_FALLBACK_PALETTE } = window.ClassificationCore;
+const { normKey, fnv1a32, stableColorForKey, CLASS_COLORS, CHEMOTYPE_COLORS, CHEMOTYPE_FALLBACK_PALETTE } = window.ClassificationCore;
 
 // Class color from a class display name ("Class A (Rhodopsin)", "Class V1 (Vomeronasal)", ...).
 function classColorFromName(name) {
@@ -1391,15 +1391,6 @@ function classColorFromName(name) {
     if (/^unclassified/i.test(key)) key = "U";
     key = (key.match(/^[A-Za-z0-9]+/) || [""])[0];
     return CLASS_COLORS[key] || "#333";
-}
-// Modality color from a modality label. The label may already be shortened by
-// custom_update_tree_data ("Polypeptide receptors" -> "Polypeptide") when the modality nodes
-// sit directly above the leaves, so match the shortened form of the keys too.
-function modalityColorFromName(name) {
-    const key = normKey(name);
-    if (MODALITY_COLORS[key]) return MODALITY_COLORS[key];
-    const hit = Object.keys(MODALITY_COLORS).find(function (k) { return k.replace(FAMILY_LABEL_STRIP, '') === key; });
-    return hit ? MODALITY_COLORS[hit] : "#333";
 }
 const custom_norm_key = normKey;
 const custom_hash32 = fnv1a32;
@@ -1421,7 +1412,7 @@ const TREE_LOCKED_SELECTION = TREE_DATA.lockedSelection || "";
 // === Manual scaling   ===
 // ========================
 // Manually set per-selection radius scaling.
-// - Key: `${Type}:${SelectionKey}` (e.g. "Class:A", "Modality:Peptide receptors")
+// - Key: `${Type}:${SelectionKey}` (e.g. "Class:A", "Chemotype:Orphan")
 // - Value: radiusScale multiplier (>0). 1.0 means "no scaling".
 //
 // If a plot is not listed here, we default to 1.0.
@@ -1435,33 +1426,10 @@ var MANUAL_RADIUS_SCALE = {
     "Class:T2": 0.35,
     "Class:V1": 0.5,
 
-    // Modality (ClassificationV2 labels; the legacy ones below):
-    "Modality:Orphan": 0.8,
-    "Modality:Polypeptide": 0.9,
-    "Modality:Small molecule": 1.0,
+    // Modality (the DB chemotype; tree type key "Chemotype"):
     "Chemotype:Orphan": 0.8,
-    "Modality:Orphan receptors": 0.8,
-    "Modality:Peptide receptors": 0.9,
-    "Modality:Protein receptors": 0.8,
-    "Modality:Small molecule receptors": 1.0,
 
-    // Chemotype (same set as CHEMOTYPE_COLORS, excluding "Ion receptors"):
-    "Chemotype:Adhesion receptors": 0.5,
-    "Chemotype:Alicarboxylic acid receptors": 0.4,
-    "Chemotype:Aminergic receptors": 0.4,
-    "Chemotype:Amino acid receptors": 0.4,
-    "Chemotype:Lipid receptors": 0.5,
-    "Chemotype:Melatonin receptors": 0.1,
-    "Chemotype:Nucleotide receptors": 0.25,
-    "Chemotype:Orphan receptors": 0.8,
-    "Chemotype:Peptide receptors": 0.8,
-    "Chemotype:Protein receptors": 0.5,
-    "Chemotype:Retinal receptors": 0.1,
-    "Chemotype:Steroid receptors": 0.2,
-    "Chemotype:Tastant receptors": 0.45,
-
-    // Levels & terms page: Modality -> Chemotype, Modality -> Chemotype -> Receptor family,
-    // and Class -> Receptor family
+    // Levels & terms page: Modality, Modality -> Receptor family, and Class -> Receptor family
     "LevelsTerms:Chemotypes": 0.5,
     "LevelsTerms:Families": 1.0,
     "LevelsTerms:ClassFamilies": 1.0,
@@ -1766,20 +1734,6 @@ function applyTreeColors(root, stacked_meta, options) {
         })(root);
         return root;
     }
-    if (mode === "modality") {
-        // Color by modality (depth 1 nodes) -- the whole subtree takes its modality's color.
-        if (root && root.children && root.children.length) {
-            root.children.forEach(function (modalityNode) {
-                const c = modalityColorFromName(modalityNode.name);
-                (function walk(n) {
-                    if (!n) return;
-                    n.color = c;
-                    if (n.children) n.children.forEach(walk);
-                })(modalityNode);
-            });
-        }
-        return root;
-    }
     if (mode === "class") {
         // If Class got collapsed into stacked meta, apply that single class color to everything.
         if (stacked_meta && stacked_meta.length) {
@@ -1914,11 +1868,117 @@ function leafLabelFontSize(svgId) {
     return t.empty() ? null : t.style("font-size");
 }
 
-// Legend entries for class dots: "Class X" (or "Unclassified") in its class color.
-function classLegendEntries(classKeys) {
+// Legend entries for class dots: "Class X" (or "Unclassified") in its class color; with codesOnly
+// just the class code ("A", "B1", ...), for a legend that has its own "Class" title.
+function classLegendEntries(classKeys, codesOnly) {
     return (classKeys || []).map(function (key) {
-        return { color: CLASS_COLORS[key] || "#ccc", label: key === "U" ? "Unclassified" : "Class " + key };
+        const label = codesOnly ? key : (key === "U" ? "Unclassified" : "Class " + key);
+        return { color: CLASS_COLORS[key] || "#ccc", label: label };
     });
+}
+
+// Vertical dot legend in a corner of the plot, for a circular tree whose corners are empty
+// (meta.leafDotLegend = {position: "top-right" | "bottom-right", title: "Classes"}): the title (bold,
+// a bit larger than the labels), then one dot + label per row. Inside the SVG so downloads include it;
+// the SVG size is unchanged. entries: [{color, label}]. style: as renderLeafDotLegend.
+function renderLeafDotCornerLegend(svgId, entries, options, style, title, position) {
+    if (!entries || !entries.length) return;
+    const svg = d3.select('#' + svgId);
+    if (svg.empty()) return;
+
+    const vb = String(svg.attr("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+    const hasViewBox = vb.length === 4 && vb.every(function (v) { return isFinite(v); });
+    const minX = hasViewBox ? vb[0] : 0;
+    const minY = hasViewBox ? vb[1] : 0;
+    const boxW = hasViewBox ? vb[2] : (parseFloat(svg.attr("width")) || 800);
+    const boxH = hasViewBox ? vb[3] : (parseFloat(svg.attr("height")) || 800);
+    const fontFamily = (options && options.fontFamily) ? options.fontFamily : "'Palatino Linotype', Georgia, 'Times New Roman', serif";
+    const fontPx = (style && parseFloat(style.fontSize)) || 18;
+    const fontSize = fontPx + "px";
+    const titlePx = Math.round(fontPx * 1.35);
+    const dotR = (style && style.dotR) || 8;
+    const rowH = Math.max(2 * dotR, fontPx) * 1.65;
+    const strokeW = Math.max(0.8, dotR / 8);
+    const pad = 14; // the tree's own drawing margin
+
+    const g = svg.append("g").attr("class", "leaf-dot-legend leaf-dot-legend-corner");
+    let y = 0;
+    if (title) {
+        g.append("text")
+            .attr("x", 0)
+            .attr("y", 0)
+            .attr("dy", ".35em")
+            .style("font-family", fontFamily)
+            .style("font-size", titlePx + "px")
+            .style("font-weight", "bold")
+            .style("fill", "#111")
+            .text(title);
+        y += Math.max(rowH, titlePx * 1.5);
+    }
+    entries.forEach(function (entry) {
+        const item = g.append("g").attr("transform", "translate(0," + y + ")");
+        item.append("circle")
+            .attr("cx", dotR)
+            .attr("cy", 0)
+            .attr("r", dotR)
+            .style("fill", entry.color)
+            .style("stroke", "black")
+            .style("stroke-width", strokeW);
+        item.append("text")
+            .attr("x", dotR * 3)
+            .attr("dy", ".35em")
+            .style("font-family", fontFamily)
+            .style("font-size", fontSize)
+            .style("fill", "#111")
+            .text(entry.label);
+        y += rowH;
+    });
+
+    // Into the corner: the block's right edge at the plot's right margin, its top at the top margin
+    // (top-right) or its bottom at the bottom margin (bottom-right).
+    const bb = g.node().getBBox();
+    let x = minX + boxW - pad - bb.width - bb.x;
+    let yOffset = position === "bottom-right"
+        ? minY + boxH - pad - bb.height - bb.y
+        : minY + pad - bb.y;
+    g.attr("transform", "translate(" + x + "," + yOffset + ")");
+
+    // Then slide it diagonally in toward the plot centre until it is one row (`gap`) away from the
+    // nearest tree label, pill or leaf dot, so it sits up against the tree instead of out in the corner.
+    const svgNode = svg.node();
+    const ctm = svgNode.getScreenCTM && svgNode.getScreenCTM();
+    if (ctm && ctm.a > 0) {
+        const pxPerUnit = ctm.a;
+        const gapPx = rowH * pxPerUnit;
+        const others = Array.from(svgNode.querySelectorAll("text, rect, circle"))
+            .filter(function (el) { return !g.node().contains(el); })
+            .map(function (el) { return el.getBoundingClientRect(); })
+            .filter(function (r) { return r.width > 0 || r.height > 0; });
+        const start = g.node().getBoundingClientRect();
+        const centreX = minX + boxW / 2 - (x + bb.x + bb.width / 2);
+        const centreY = minY + boxH / 2 - (yOffset + bb.y + bb.height / 2);
+        const len = Math.hypot(centreX, centreY) || 1;
+        const ux = centreX / len;
+        const uy = centreY / len;
+        const step = 2; // user units
+        function clearAt(k) {
+            const ox = k * step * ux * pxPerUnit;
+            const oy = k * step * uy * pxPerUnit;
+            const left = start.left + ox - gapPx, right = start.right + ox + gapPx;
+            const top = start.top + oy - gapPx, bottom = start.bottom + oy + gapPx;
+            return !others.some(function (r) {
+                return r.left < right && left < r.right && r.top < bottom && top < r.bottom;
+            });
+        }
+        let k = 0;
+        const maxSteps = Math.floor(len / step);
+        if (clearAt(0)) {
+            while (k < maxSteps && clearAt(k + 1)) k += 1;
+        }
+        x += k * step * ux;
+        yOffset += k * step * uy;
+        g.attr("transform", "translate(" + x + "," + yOffset + ")");
+    }
 }
 
 // Dot legend under the plot, inside the SVG so downloads include it: centered rows of
@@ -2082,7 +2142,7 @@ function renderCurrent() {
 
     // Tell the renderer what the first ring represents so label offsets behave correctly.
     // - Class-lifted plots: ring1 is Chemotype (or Family for the Class C special-case).
-    // - Non-lifted plots (Modality/Chemotype): ring1 is Class.
+    // - Non-lifted plots (Modality, i.e. type "Chemotype"): ring1 is Class.
     if (meta.liftClassLayer) {
         const c0 = (meta.collapseLabels && meta.collapseLabels.length) ? String(meta.collapseLabels[0]) : "";
         tree_options.layer1Type = (c0 === "Family") ? "family" : "chemotype";
@@ -2098,7 +2158,7 @@ function renderCurrent() {
     // only -- purely a visual constant, expect to retune by eye.
     tree_options.labelBoxTopTrim = 2;
     tree_options.labelBoxBottomTrim = 0.5;
-    // Modality and class-colored plots should have colored internal pills too.
+    // Modality- and class-colored plots should have colored internal pills too.
     tree_options.labelBoxStrokeColorMode = (tree_options.colorMode === "chemotype") ? "chemotype" : "class";
 
     // meta.leafPills === false: this plot never shows leaf pills (no Leaf color toggle either).
@@ -2145,10 +2205,10 @@ function renderCurrent() {
 
     // Level spacing: nested dict-based approach for flexible spacing per type/depth/level combination
     // Structure: {type: {maxDepth: {level: spacing_multiplier}}}
-    // Example: {"Class": {3: {1: 0.8, 2: 1.0, 3: 0.3}}, "Modality": {2: {1: 1.0, 2: 1.0}}}
+    // Example: {"Class": {3: {1: 0.8, 2: 1.0, 3: 0.3}}, "Chemotype": {2: {1: 1.0, 2: 1.0}}}
     // This means:
     //   - For Class type, maxDepth=3 trees: level 1 uses 80% spacing, level 2 uses 100% spacing, level 3 uses 30% spacing
-    //   - For Modality type, maxDepth=2 trees: level 1 uses 100% spacing, level 2 uses 100% spacing
+    //   - For Chemotype (= Modality) type, maxDepth=2 trees: level 1 uses 100% spacing, level 2 uses 100% spacing
     // Values < 1.0 compress spacing, > 1.0 expand spacing
     tree_options.dendrogramLevelSpacing = {
         "Class": {
@@ -2175,19 +2235,6 @@ function renderCurrent() {
                 4: 0.3   // Receptor family to Receptor
             }
         },
-        "Modality": {
-            // Depth 2: Modality -> Receptor family -> Receptor (2 levels)
-            2: {
-                1: 0.4,  // Modality to Receptor family
-                2: 0.6   // Receptor family to Receptor
-            },
-            // Depth 3: Modality -> Class -> Receptor family -> Receptor (3 levels)
-            3: {
-                1: 0.6,  // Modality to Class
-                2: 1.0,  // Class to Receptor family
-                3: 0.5   // Receptor family to Receptor
-            }
-        },
         "Chemotype": {
             // Depth 1: Chemotype -> Receptor (1 levels)
             1: {
@@ -2200,7 +2247,7 @@ function renderCurrent() {
             },
             // Depth 3: Chemotype -> Class -> Receptor family -> Receptor (3 levels)
             3: {
-                1: 0.6,  // Modality to Class
+                1: 0.6,  // Chemotype to Class
                 2: 1.0,  // Class to Receptor family
                 3: 0.5   // Receptor family to Receptor
             }
@@ -2239,19 +2286,6 @@ function renderCurrent() {
                 4: 1.0   // Receptor family to Receptor
             }
         },
-        "Modality": {
-            // Depth 2: Modality -> Receptor family -> Receptor (2 levels)
-            2: {
-                1: 0.1,  // Modality to Receptor family
-                2: 1.0   // Receptor family to Receptor
-            },
-            // Depth 3: Modality -> Class -> Receptor family -> Receptor (3 levels)
-            3: {
-                1: 0.1,  // Modality to Class
-                2: 1.0,  // Class to Receptor family
-                3: 1.5   // Receptor family to Receptor
-            }
-        },
         "Chemotype": {
             // Depth 1: Chemotype -> Receptor (1 levels)
             1: {
@@ -2276,7 +2310,7 @@ function renderCurrent() {
     tree_options.leafSplitLength = 16;
 
     // Branch stacking offset for straight dendrogram (horizontal offset to prevent overlapping)
-    // Only applies from root (depth 0) to level 1 (Class/Modality/Chemotype)
+    // Only applies from root (depth 0) to level 1 (Class/Modality)
     // Increased value for more pronounced stacking effect
     tree_options.branchStackOffset = 4.0;
 
@@ -2352,8 +2386,15 @@ function renderCurrent() {
 
     if (tree_options.leafDots && layout === "Tree - Circular" && !isDualPlot) {
         // Same text size as the leaf labels and same dot size as the leaf dots.
-        renderLeafDotLegend(containerId + "_svg", classLegendEntries(meta.legendClassKeys), tree_options,
-            { fontSize: leafLabelFontSize(containerId + "_svg"), dotR: LEAF_DOT_R });
+        const legendStyle = { fontSize: leafLabelFontSize(containerId + "_svg"), dotR: LEAF_DOT_R };
+        const cornerLegend = meta.leafDotLegend || null;
+        if (cornerLegend && (cornerLegend.position === "top-right" || cornerLegend.position === "bottom-right")) {
+            renderLeafDotCornerLegend(containerId + "_svg", classLegendEntries(meta.legendClassKeys, true),
+                tree_options, legendStyle, cornerLegend.title, cornerLegend.position);
+        } else {
+            renderLeafDotLegend(containerId + "_svg", classLegendEntries(meta.legendClassKeys), tree_options,
+                legendStyle);
+        }
     }
 
     if (decorator && typeof decorator.afterRender === "function" && layout === "Tree - Circular" && !isDualPlot) {

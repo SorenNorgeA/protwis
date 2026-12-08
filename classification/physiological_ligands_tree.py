@@ -1,8 +1,9 @@
 """Ligand classification figures page (/classification/ligand_figures, view
 classification.views.LigandClassificationFigures): the physiological ligands (human variants) of the human receptors
-by their classification. One tree per subset (TREES; All, Small molecule, Polypeptide, Peptide, Protein, Class A,
-Class C), some with an optional receptor class level (Peptide and Protein always by class), each for three ligand
-sets (LIGAND_SETS):
+by their modality (the DB chemotype; the DB's high-level modality category only picks the Small molecule and
+Polypeptide subsets, it is never a tree level). One tree per subset (TREES; All, Small molecule, Polypeptide, Peptide,
+Protein, Class A, Class C), some with an optional receptor class level (Peptide and Protein always by class), each for
+three ligand sets (LIGAND_SETS):
 - GtP principal: the principals GtP states outright (PhysiologicalLigandStatus.gtp_explicit);
 - Curated principal: every curated principal (CURATED_STATUSES: incl. those derived from GtP potency statements, our
   proposed principals and GtP's proposed ligands), so every human receptor has at least one;
@@ -37,27 +38,28 @@ LIGAND_SETS = OrderedDict([
 ])
 DEFAULT_LIGAND_SET = 'curated'
 
-# Levels: 'category' = modality category (Small molecule / Polypeptide), 'chemotype' = modality (Small mol – Lipid,
-# Peptide, ...), 'class' = class of the receptor the ligand acts at. filter: (level, value) the tree is about.
+# Levels: 'chemotype' = modality (Small mol – Lipid, Peptide, ...), 'class' = class of the receptor the ligand acts
+# at. filter: (level, value) the tree is about; 'category' = the DB's high-level modality category (Small molecule /
+# Polypeptide), used only as a filter since the pages show one modality level (2026-12-07).
 # class_levels: the levels with the optional class level (None: no class option); class_default: shown first.
 # A tree never starts with the term it is about (its only top node): Peptide and Protein start at the class, and so
 # have no class option (without it only the ligands would be left), like Class A and C start below their class.
 TREES = OrderedDict([
-    ('all', {'label': 'All', 'filter': None, 'levels': ['category', 'chemotype']}),
+    ('all', {'label': 'All', 'filter': None, 'levels': ['chemotype']}),
     ('small-molecule', {'label': 'Small molecule', 'filter': ('category', 'Small molecule'), 'levels': ['chemotype'],
                         'class_levels': ['class', 'chemotype'], 'class_default': False}),
     ('polypeptide', {'label': 'Polypeptide', 'filter': ('category', 'Polypeptide'), 'levels': ['chemotype'],
                      'class_levels': ['chemotype', 'class'], 'class_default': False}),
     ('peptide', {'label': 'Peptide', 'filter': ('chemotype', 'Peptide'), 'levels': ['class']}),
     ('protein', {'label': 'Protein', 'filter': ('chemotype', 'Protein'), 'levels': ['class']}),
-    ('class-a', {'label': 'Class A', 'filter': ('class', 'A'), 'levels': ['category', 'chemotype']}),
+    ('class-a', {'label': 'Class A', 'filter': ('class', 'A'), 'levels': ['chemotype']}),
     ('class-c', {'label': 'Class C', 'filter': ('class', 'C'), 'levels': ['chemotype']}),
 ])
 DEFAULT_TREE = 'all'
-LEVEL_TITLES = {'category': 'Small molecule / Polypeptide', 'chemotype': 'Modality', 'class': 'Class'}
-# tree.js colorMode by the tree's first level: categories and classes by their own colours, modalities by the
-# chemotype colours
-COLOR_MODES = {'category': 'modality', 'chemotype': 'chemotype', 'class': 'class'}
+LEVEL_TITLES = {'chemotype': 'Modality', 'class': 'Class'}
+# tree.js colorMode by the tree's first level: classes by their own colours, modalities by the modality (chemotype)
+# colours
+COLOR_MODES = {'chemotype': 'chemotype', 'class': 'class'}
 
 # Peptide/protein ligands come as species variants, e.g. "CCL2 (Human)", "CCL2 (Mouse)": the trees keep the human
 # one, named without the suffix (every mouse/rat variant at a human receptor also has its human variant)
@@ -87,6 +89,8 @@ def _ligand_rows():
         label = ligand_label(name)
         variant = SPECIES_VARIANT_RE.search(label)
         class_code = GPCR_CLASS_CODE_BY_SLUG.get((family_slug or '')[:3], 'U')
+        if class_code in Classification_tree.HIDDEN_CLASS_KEYS:
+            continue
         sets = {'all'}
         if status in CURATED_STATUSES:
             sets.add('curated')
@@ -110,13 +114,9 @@ def _level_value(row, level):
 
 
 def _level_sort_keys():
-    categories = [label for label in Classification_tree.MODALITY_GROUP_LABELS
-                  if label != Classification_tree.ORPHAN_MODALITY_GROUP_LABEL]
-    categories.append(Classification_tree.ORPHAN_MODALITY_GROUP_LABEL)
     classes = [config['label'] for config in Classification_tree.CLASS_VISUALIZATION_CONFIG.values()]
     return {
-        'category': lambda value: (categories.index(value) if value in categories else len(categories), value),
-        'chemotype': lambda value: value.lower(),
+        'chemotype': Classification_tree._modality_sort_key,
         'class': lambda value: (classes.index(value) if value in classes else len(classes), value),
     }
 

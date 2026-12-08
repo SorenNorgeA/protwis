@@ -1,10 +1,10 @@
-// Stacked class dots for ONE plot only: Levels & terms -> "Modality (high/low level)" -> Tree
+// Stacked class dots for ONE plot only: Levels & terms -> "Modality" -> Tree
 // (/classification/levels_and_terms, plot LevelsTerms:Chemotypes, built by
 // Classification_tree.build_levels_terms_tree_context). Not a general "outer dots" feature of
 // the classification tree -- tree.js only knows it as a named leaf decorator
 // (meta.leafDecorator = "chemotypeClassDots"), and only Classification.html loads this file.
 //
-// Each chemotype leaf gets one dot per class it's found in (leaf.classKeys, in class-table
+// Each modality (DB chemotype) leaf gets one dot per class it's found in (leaf.classKeys, in class-table
 // order), packed outward right after its own label. The legend (meta.chemotypeClassDots) uses
 // tree.js's generic renderLeafDotLegend.
 (function (window) {

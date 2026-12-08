@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 124.4 82.9">
+  <!-- Generator: Adobe Illustrator 30.8.2, SVG Export Plug-In . SVG Version: 2.1.4 Build 7)  -->
+  <defs>
+    <style>
+      .st0, .st1, .st2 {
+        fill: #231f20;
+      }
+
+      .st3 {
+        stroke: #a6a8ab;
+        stroke-width: .3px;
+      }
+
+      .st3, .st4 {
+        fill: none;
+        stroke-miterlimit: 10;
+      }
+
+      .st4 {
+        stroke: #231f20;
+        stroke-width: .5px;
+      }
+
+      .st1 {
+        font-size: 6px;
+      }
+
+      .st1, .st2 {
+        font-family: TimesNewRomanPSMT, 'Times New Roman';
+      }
+
+      .st2 {
+        font-size: 7px;
+      }
+    </style>
+  </defs>
+  <g>
+    <circle class="st3" cx="35.4" cy="47.6" r="11.2"/>
+    <circle class="st3" cx="35.4" cy="47.6" r="16.8"/>
+    <circle class="st3" cx="35.4" cy="47.6" r="28"/>
+    <circle class="st3" cx="35.4" cy="47.6" r="22.4"/>
+    <circle class="st3" cx="35.4" cy="47.6" r="33.5"/>
+    <g>
+      <path class="st4" d="M39.2,10.3c8.6.9,16.4,4.7,22.2,10.3"/>
+      <polygon class="st0" points="58.8 21.1 58.8 20.6 61.3 20.6 61.1 18.1 61.6 18.1 61.9 21.1 58.8 21.1"/>
+    </g>
+    <g>
+      <path class="st4" d="M63.4,22.7c5.3,5.9,8.7,13.5,9.4,21.9"/>
+      <polygon class="st0" points="70.5 43.2 70.9 42.8 72.7 44.4 74.2 42.4 74.6 42.7 72.8 45.1 70.5 43.2"/>
+    </g>
+  </g>
+  <g>
+    <line class="st4" x1="35.4" y1="45.7" x2="35.4" y2="10.1"/>
+    <polygon class="st0" points="37.5 44 37.1 43.7 35.4 45.5 33.7 43.7 33.4 44 35.4 46.2 37.5 44"/>
+  </g>
+  <text class="st2" transform="translate(27.5 5.9)"><tspan x="0" y="0">Class</tspan></text>
+  <text class="st2" transform="translate(74.1 34.5)"><tspan x="0" y="0">Receptor</tspan></text>
+  <text class="st2" transform="translate(52.3 10.9)"><tspan x="0" y="0">Receptor family</tspan></text>
+  <text class="st1" transform="translate(62.4 18)"><tspan x="0" y="0">(by physiological ligand)</tspan></text>
+</svg>
