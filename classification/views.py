@@ -2680,8 +2680,24 @@ class ReceptorFamilyVisualizationDetail(ClassificationVisualizationMixin, ClassS
         payload["matrix"] = matrix_rows
         return payload
 
+    # Hover notes on the disabled tabs of a family with a single receptor (only its List tab is shown)
+    SINGLE_RECEPTOR_TAB_NOTES = {
+        "tree": "This family has a single receptor, so there is no phylogenetic tree.",
+        "cluster": "This family has a single receptor, so there is nothing to cluster.",
+        "matrix": "This family has a single receptor, so there is no similarity matrix.",
+    }
+
     def get_context_data(self, **kwargs):
         ctx = super(ReceptorFamilyVisualizationDetail, self).get_context_data(**kwargs)
+        ctx["page_title"] = self.family_entry["label"]
+        family_receptors = set(self.family_entry.get("receptor_labels") or [])
+        ctx.update(self.build_list_context(row_filter=lambda r: r["uniprot"] in family_receptors))
+        # A single receptor has nothing to compare it with: the Tree, Cluster and Matrix tabs are disabled
+        if self.family_entry.get("receptor_count", 0) <= 1:
+            ctx["single_receptor"] = True
+            ctx["single_receptor_notes"] = self.SINGLE_RECEPTOR_TAB_NOTES
+            return ctx
+
         similarity_data = self._build_family_similarity_dataset()
         tree_row = (
             TreeNetwork.objects
@@ -2702,12 +2718,9 @@ class ReceptorFamilyVisualizationDetail(ClassificationVisualizationMixin, ClassS
         }
         tree_payload = self._build_family_tree_ui_payload(payload, similarity_data)
         cluster_payload = self._build_family_cluster_payload(similarity_data)
-        ctx["page_title"] = self.family_entry["label"]
         ctx["family_tree_payload_json"] = json.dumps(tree_payload)
         ctx["family_cluster_payload_json"] = json.dumps(cluster_payload)
         ctx["family_tree_has_payload"] = bool(tree_payload.get("tree"))
-        family_receptors = set(self.family_entry.get("receptor_labels") or [])
-        ctx.update(self.build_list_context(row_filter=lambda r: r["uniprot"] in family_receptors))
         return ctx
 
 

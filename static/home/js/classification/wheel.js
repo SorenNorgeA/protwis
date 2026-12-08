@@ -355,7 +355,11 @@ function rebuildWheelLegend(locationId, wheelType) {
   const fontSizeNumber = parseFloat(fontSize) || 11;
   const circleRadius = Math.round(fontSizeNumber * 0.4);
 
-  if (mode === "row") {
+  if (colorBy === "Chemotype") {  // TEMPORARY stacked Modality legend — see TEMP_STACKED_MODALITY_LEGEND below
+    tempDrawStackedModalityLegend(legendGroup, labels, {
+      startX, startY, spacingY, fontSize, fontFamily, fontSizeNumber, circleRadius, colorForLabel,
+    });
+  } else if (mode === "row") {
     // Balanced rows: as many rows as greedy wrapping would need, but with the labels spread evenly over
     // them (earlier rows take the extra one), e.g. 9 labels -> 5 + 4 rather than 7 + 2. The rows line up
     // in columns when that still fits in that many rows (short legends such as Modality); otherwise each
@@ -509,6 +513,58 @@ function rebuildWheelLegend(locationId, wheelType) {
       .attr("viewBox", `-${vbPad} -${vbPad} ${vbOuterW} ${vbOuterH}`);
   }
 }
+
+// ==== TEMP_STACKED_MODALITY_LEGEND (2026-12-08) — for a figure only, delete afterwards. ====
+// Remove this block and, in rebuildWheelLegend, the `if (colorBy === "Chemotype") { ... } else ` in front of
+// `if (mode === "row")`. When coloured by Modality the bottom legend becomes one stacked column under a bold
+// "Modality" header: Orphan, Peptide, Protein, Polysaccharide, then the rest alphabetically.
+const TEMP_MODALITY_LEGEND_FIRST = ["Orphan", "Peptide", "Protein", "Polysaccharide"];
+
+function tempSortModalityLegend(labels) {
+  const firstIndex = lbl => TEMP_MODALITY_LEGEND_FIRST.findIndex(f => f.toLowerCase() === normKey(lbl).toLowerCase());
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+  return (labels || []).slice().sort((a, b) => {
+    const ia = firstIndex(a), ib = firstIndex(b);
+    if (ia !== -1 || ib !== -1) {
+      if (ia === -1) return 1;
+      if (ib === -1) return -1;
+      return ia - ib;
+    }
+    return collator.compare(normKey(a), normKey(b));
+  });
+}
+
+function tempDrawStackedModalityLegend(legendGroup, labels, o) {
+  // Tight stacking: one line of text per item (the other legends use a 25px step). Raise the factors for air.
+  const lineStep = Math.round(o.fontSizeNumber * 1.35);   // item to item (15px at 11px)
+  const headerStep = Math.round(o.fontSizeNumber * 1.6);  // header to first item (18px at 11px)
+
+  legendGroup.append("text")
+    .attr("x", o.startX - o.circleRadius)
+    .attr("y", o.startY + 4)
+    .style("font-size", (o.fontSizeNumber + 2) + "px")
+    .style("font-family", o.fontFamily)
+    .style("font-weight", "bold")
+    .text("Modality");
+
+  tempSortModalityLegend(labels).forEach((label, i) => {
+    const cy = o.startY + headerStep + i * lineStep;
+    legendGroup.append("circle")
+      .attr("cx", o.startX)
+      .attr("cy", cy)
+      .attr("r", o.circleRadius)
+      .style("fill", o.colorForLabel(label))
+      .style("stroke", "black");
+
+    legendGroup.append("text")
+      .attr("x", o.startX + o.circleRadius + 6)
+      .attr("y", cy + 4)
+      .style("font-size", o.fontSize)
+      .style("font-family", o.fontFamily)
+      .text(displayLegendLabel(label, "Chemotype"));
+  });
+}
+// ==== END TEMP_STACKED_MODALITY_LEGEND ====
 
 // =========================================================
 // === Custom wheel wrapper ===

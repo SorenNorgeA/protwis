@@ -3293,6 +3293,66 @@ function Heatmap(data, location, heatmap_DataStyling,label_x_converter) {
 
   }
 
+// Inline an SVG icon file's elements into `svg` (a d3v4 selection), scaled and centred into
+// box {x, y, width, height}. Used for the wheel's legend icon (see DrawGPCRomeWheel).
+// The icon's <style> class rules (Illustrator exports .st0, .st1, ...) become inline style=""
+// on each element and the class is dropped: generic class names would otherwise clash with any
+// other inlined SVG on the page, and inline styles survive copy-paste into Word/PowerPoint.
+function appendInlineSvgIcon(svg, svgText, box) {
+    const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
+    const root = doc.documentElement;
+    if (!root || root.localName !== "svg" || doc.getElementsByTagName("parsererror").length) {
+        throw new Error("not a valid SVG file");
+    }
+
+    const vb = (root.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+    const [vbX, vbY, vbW, vbH] = (vb.length === 4 && vb.every(isFinite) && vb[2] > 0 && vb[3] > 0)
+        ? vb
+        : [0, 0, parseFloat(root.getAttribute("width")) || box.width, parseFloat(root.getAttribute("height")) || box.height];
+    const s = Math.min(box.width / vbW, box.height / vbH);
+    const tx = box.x + (box.width - vbW * s) / 2 - vbX * s;
+    const ty = box.y + (box.height - vbH * s) / 2 - vbY * s;
+
+    // Class rules, in source order (a later rule wins, as in CSS). Only plain ".name" selectors.
+    const rules = [];
+    Array.from(root.getElementsByTagName("style")).forEach(function (styleEl) {
+        const css = (styleEl.textContent || "").replace(/\/\*[\s\S]*?\*\//g, "");
+        const ruleRe = /([^{}]+)\{([^{}]*)\}/g;
+        let m;
+        while ((m = ruleRe.exec(css)) !== null) {
+            const decls = m[2].split(";").map(function (d) {
+                const i = d.indexOf(":");
+                return i < 0 ? null : [d.slice(0, i).trim(), d.slice(i + 1).trim()];
+            }).filter(function (d) { return d && d[0] && d[1]; });
+            m[1].split(",").forEach(function (sel) {
+                sel = sel.trim();
+                if (/^\.[\w-]+$/.test(sel)) rules.push({ cls: sel.slice(1), decls: decls });
+            });
+        }
+        styleEl.parentNode.removeChild(styleEl);
+    });
+    Array.from(root.querySelectorAll("[class]")).forEach(function (el) {
+        const classes = el.getAttribute("class").split(/\s+/);
+        const props = {};
+        rules.forEach(function (r) {
+            if (classes.indexOf(r.cls) !== -1) r.decls.forEach(function (d) { props[d[0]] = d[1]; });
+        });
+        const own = el.getAttribute("style");
+        const styleText = Object.keys(props).map(function (p) { return p + ":" + props[p]; }).join(";");
+        if (styleText || own) el.setAttribute("style", styleText + (own ? ";" + own : ""));
+        el.removeAttribute("class");
+    });
+
+    const g = svg.append("g")
+        .attr("class", "toggle-image")
+        .attr("transform", "translate(" + tx + "," + ty + ") scale(" + s + ")");
+    Array.from(root.childNodes).forEach(function (child) {
+        if (child.nodeType !== 1) return;  // skip comments/whitespace
+        if (child.localName === "defs" && !child.children.length) return;  // emptied by the style move
+        g.node().appendChild(document.importNode(child, true));
+    });
+}
+
 // =========================================
 // ===  Draw / generate the GPCRome plot ===
 // =========================================
@@ -3332,38 +3392,39 @@ function DrawGPCRomeWheel(Data, location, GPCRome_styling) {
     const imageUrl = document.getElementById("image-container").getAttribute("data-image-url");
 
     if (showIcon && imageUrl) {
-        // Embed the icon file as a data URL (not a link to the static path): the SVG/PNG
-        // downloads serialize this <svg>, and an external href would be missing from both.
-        // Read the file's bytes as they are, with no canvas step, so an SVG icon stays vector.
-        // The .svg check forces the MIME type in case the server doesn't send image/svg+xml.
+        // The icon goes into the wheel's own <svg> so the SVG/PNG downloads carry it (a link to
+        // the static path would be missing from both). It is fitted into a 240x240 box at the
+        // top-left, centred and undistorted (like preserveAspectRatio xMidYMid meet).
+        // An SVG icon is inlined as plain vector elements, not embedded as an <image> of an SVG:
+        // Word/PowerPoint draw nothing for an SVG nested as an image (browsers do), but they do
+        // draw inline shapes and text. A raster icon is embedded as a data URL.
+        const iconBox = { x: 0, y: -30, width: 240, height: 240 };
         const isSvgIcon = /\.svg(\?|#|$)/i.test(imageUrl);
         fetch(imageUrl)
             .then(function (response) {
                 if (!response.ok) throw new Error("HTTP " + response.status);
-                return response.blob();
+                return isSvgIcon ? response.text() : response.blob();
             })
-            .then(function (blob) {
-                if (isSvgIcon && blob.type !== "image/svg+xml") {
-                    blob = new Blob([blob], { type: "image/svg+xml" });
+            .then(function (content) {
+                if (isSvgIcon) {
+                    appendInlineSvgIcon(svg, content, iconBox);
+                    return;
                 }
                 return new Promise(function (resolve, reject) {
                     const reader = new FileReader();
                     reader.onload = function () { resolve(reader.result); };
                     reader.onerror = reject;
-                    reader.readAsDataURL(blob);
+                    reader.readAsDataURL(content);
+                }).then(function (dataUrl) {
+                    // 'xlink:href' for D3 v4; the default preserveAspectRatio fits it in the box.
+                    svg.append("image")
+                        .attr("xlink:href", dataUrl)
+                        .attr("x", iconBox.x)
+                        .attr("y", iconBox.y)
+                        .attr("width", iconBox.width)
+                        .attr("height", iconBox.height)
+                        .attr("class", "toggle-image");
                 });
-            })
-            .then(function (dataUrl) {
-                // Append the image to the SVG using 'xlink:href' (D3 v4 compatible).
-                // The 210x210 box keeps its default preserveAspectRatio (xMidYMid meet),
-                // so an icon of any aspect ratio fits inside it without distortion.
-                svg.append("image")
-                    .attr("xlink:href", dataUrl)
-                    .attr("x", 0)  // Top-left corner
-                    .attr("y", -30)  // Top-left corner
-                    .attr("width", 240)
-                    .attr("height", 240)
-                    .attr("class", "toggle-image");  // Add a class to control visibility
             })
             .catch(function (err) {
                 console.warn("GPCRome wheel: could not load the legend icon", imageUrl, err);

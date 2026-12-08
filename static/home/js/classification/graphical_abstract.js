@@ -88,7 +88,7 @@
   // table rows (a gene not found there is left out); families and receptors are drawn in this order
   // within the page's class order. A ligand listed for several receptors is drawn once. Chondroitin
   // sulfate (ADGRE2) and CD55 (ADGRE5) are from the literature, not GPCRdb's ligand data; odorants,
-  // the tastants and pheromones stand for their receptors' many ligands. The opsins' "photons" is set
+  // the tastants and chemoattractants stand for their receptors' many ligands. The opsins' "photons" is set
   // by hand too (the ligand table has no physiological ligand for any opsin); it replaced
   // 11-cis-retinal, their chromophore (user, 2026-12-07). Its modality is the opsins' DB chemotype.
   // The opsins are Class A's last family: their ligand's modality (Small mol – Other, mostly sensory
@@ -108,11 +108,11 @@
     ["CASR", "Ca<sup>2+</sup>", "Small mol – Monoatomic ion"],  // the family's only receptor
     ["GRM1", "L-glutamic acid", "Small mol – Amino acid"],
     ["GRM5", "L-glutamic acid", "Small mol – Amino acid"],
-    ["TAS1R2", "sweet and umami tastants", "Small mol – Other"],  // was "sugars" (user, 2026-12-07)
-    ["TAS1R3", "sweet and umami tastants", "Small mol – Other"],
+    ["TAS1R2", "sweet/umami tastants", "Small mol – Other"],  // was "sugars", then "sweet and umami tastants" (user, 2026-12-07/08)
+    ["TAS1R3", "sweet/umami tastants", "Small mol – Other"],
     ["FZD1", "Wnt-5a", "Protein"],
     ["FZD2", "Wnt-5a", "Protein"],
-    ["GPR157", "Unknown", "Orphan"],                     // Class G's only receptor
+    ["GPR157", "unknown", "Orphan"],                     // Class G's only receptor; lowercase as the other labels (user, 2026-12-08)
     ["GPR143", "levodopa", "Small mol – Amino acid"],    // Class L's only receptor
     ["OR51E1", "odorants", "Small mol – Other"],
     ["OR51E2", "odorants", "Small mol – Other"],
@@ -120,8 +120,8 @@
     ["OR1A2", "odorants", "Small mol – Other"],
     ["TAS2R14", "bitter tastants", "Small mol – Other"],          // was "bitter compounds" (user, 2026-12-07)
     ["TAS2R38", "bitter tastants", "Small mol – Other"],
-    ["VN1R1", "pheromones", "Small mol – Other"],
-    ["VN1R2", "pheromones", "Small mol – Other"],
+    ["VN1R1", "chemoattractants", "Small mol – Other"],  // was "pheromones" (user, 2026-12-08)
+    ["VN1R2", "chemoattractants", "Small mol – Other"],
   ];
   // Figure 1: receptors not in the /allgpcrs table (it's human only): [class code, family, receptor
   // label], drawn after that class's FIGURE1 families, without a ligand or dotted line (user,
@@ -141,10 +141,12 @@
   // right pill edge of column `to` (keys), its label centred over it (the abstract's DETAIL_LINES
   // turned upside down) (user, 2026-12-07; they replaced a colour legend). Rows (`row`, top down)
   // TOP_LINE_STEP apart: both lines span the families, so the ligand-based one is a row lower (its
-  // label clears the homology-based line sideways, so that's all the room it needs).
+  // label clears the homology-based line sideways, so that's all the room it needs). Each line and its
+  // label in its `side`'s SIDE_PAINT stroke, the label bold in TOP_LINE_FONT_SIZE, but not in capitals
+  // (user, 2026-12-08).
   const FIGURE1_TOP_LINES = [
-    { row: 0, from: "class", to: "family", label: "Homology-based classification" },
-    { row: 1, from: "family", to: "modality", label: "Physiological ligand-based classification" },
+    { row: 0, from: "class", to: "family", side: "homology", label: "Homology-based classification" },
+    { row: 1, from: "family", to: "modality", side: "ligand", label: "Physiological ligand-based classification" },
   ];
   // Figure 1: an illustrative dashed arrow, from just under the `from` pill ([column key, label]) down
   // to BOTTOM_ARROW_GAP under the plot, along the bottom, and up to just under the `to` pill (VN1R2
@@ -266,6 +268,7 @@
   const TOP_LINE_DY = 9;        // px, Figure 1's top lines (and bottom arrow): from a label's baseline down to its line ...
   const TOP_LINE_STEP = 8;      // ... between two rows of lines ...
   const TOP_HEADER_GAP = 24;    // ... and from the lowest line down to the headers' baseline
+  const TOP_LINE_FONT_SIZE = 17;  // px, their labels (bold; 2 px over the headers', which are in capitals)
   const BOTTOM_ARROW_GAP = 28;  // px, Figure 1's bottom arrow: from the lowest pill down to its bottom stretch
   const ARROW_PAD = 6;          // px between its ends and their pills
   const ARROW_HEAD = 10;        // px, its arrowhead's length (and 0.9 of that wide)
@@ -1150,7 +1153,9 @@
         const to = columnOf(sections[0], line.to);
         if (!from || !to) return;
         const y = topLineY(line.row);
-        drawLabelledLine(gTop, from.x - from.width / 2, to.x + to.width / 2, y, line.label, y - TOP_LINE_DY);
+        const paint = SIDE_PAINT[line.side];
+        drawLabelledLine(gTop, from.x - from.width / 2, to.x + to.width / 2, y, line.label, y - TOP_LINE_DY,
+          { color: paint ? paint.stroke : INK, bold: true, size: TOP_LINE_FONT_SIZE });
       });
     }
     if (opts.senseKey) {
@@ -1200,27 +1205,30 @@
     }
   }
 
-  // A labelled line from x1 to x2 at `y` (DETAIL_LINE_WIDTH, INK), its label centred on baseline
-  // `labelY`, over or under it.
-  function drawLabelledLine(g, x1, x2, y, label, labelY) {
+  // A labelled line from x1 to x2 at `y` (DETAIL_LINE_WIDTH), its label centred on baseline `labelY`,
+  // over or under it. `style` (optional): color (line and label, default INK), bold and size (the
+  // label's, default DETAIL_FONT_SIZE).
+  function drawLabelledLine(g, x1, x2, y, label, labelY, style) {
+    const color = (style && style.color) || INK;
     g.append("line")
       .attr("x1", x1).attr("y1", y)
       .attr("x2", x2).attr("y2", y)
-      .style("stroke", INK)
+      .style("stroke", color)
       .style("stroke-width", DETAIL_LINE_WIDTH + "px")
       .style("stroke-linecap", "round");
-    if (label) drawLineLabel(g, (x1 + x2) / 2, labelY, label);
+    if (label) drawLineLabel(g, (x1 + x2) / 2, labelY, label, style);
   }
 
-  // A line's label (DETAIL_FONT_SIZE, INK), centred on x with its baseline at y.
-  function drawLineLabel(g, x, y, label) {
+  // A line's label, centred on x with its baseline at y. `style` as drawLabelledLine's.
+  function drawLineLabel(g, x, y, label, style) {
     g.append("text")
       .attr("x", x)
       .attr("y", y)
       .attr("text-anchor", "middle")
       .style("font-family", FONT)
-      .style("font-size", DETAIL_FONT_SIZE + "px")
-      .style("fill", INK)
+      .style("font-size", ((style && style.size) || DETAIL_FONT_SIZE) + "px")
+      .style("font-weight", style && style.bold ? "bold" : null)
+      .style("fill", (style && style.color) || INK)
       .text(label);
   }
 

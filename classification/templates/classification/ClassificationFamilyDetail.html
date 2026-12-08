@@ -5,6 +5,21 @@
 <div class="cv-family-detail">
   <div class="cv-family-tabs-bar">
     <ul class="nav nav-tabs cv-family-tabs" role="tablist">
+      {% if single_receptor %}
+      {# A single receptor: only the List, the other tabs disabled with a note (as the class page's tree) #}
+      <li role="presentation" class="active">
+        <a href="#cv-list-tab" aria-controls="cv-list-tab" role="tab" data-toggle="tab">List</a>
+      </li>
+      <li role="presentation" class="disabled">
+        <span role="tab" aria-disabled="true" aria-label="{{ single_receptor_notes.tree }}" data-tooltip="{{ single_receptor_notes.tree }}">Tree (phylogenetic)</span>
+      </li>
+      <li role="presentation" class="disabled">
+        <span role="tab" aria-disabled="true" aria-label="{{ single_receptor_notes.cluster }}" data-tooltip="{{ single_receptor_notes.cluster }}">Cluster</span>
+      </li>
+      <li role="presentation" class="disabled">
+        <span role="tab" aria-disabled="true" aria-label="{{ single_receptor_notes.matrix }}" data-tooltip="{{ single_receptor_notes.matrix }}">Matrix</span>
+      </li>
+      {% else %}
       <li role="presentation" class="active">
         <a href="#cv-family-tree-tab" aria-controls="cv-family-tree-tab" role="tab" data-toggle="tab">Tree (phylogenetic)</a>
       </li>
@@ -17,11 +32,13 @@
       <li role="presentation">
         <a href="#cv-list-tab" aria-controls="cv-list-tab" role="tab" data-toggle="tab">List</a>
       </li>
+      {% endif %}
     </ul>
     <div class="cv-family-title-inline">{{ page_title }}</div>
   </div>
 
   <div class="tab-content clearfix">
+    {% if not single_receptor %}
     <div role="tabpanel" class="tab-pane active" id="cv-family-tree-tab">
       <div class="cv-family-card sftree-page{% if family_tree_has_payload %} sftree-pending{% endif %}" id="sftree-page">
         <div class="cv-family-toolbar">
@@ -203,9 +220,10 @@
         </div>
       </div>
     </div>
+    {% endif %}
 
     <!-- List (static/home/js/classification/list.js) -->
-    <div role="tabpanel" class="tab-pane" id="cv-list-tab" data-file-base="{% firstof class_label|slugify page_title|slugify 'gpcr' %}-list">
+    <div role="tabpanel" class="tab-pane{% if single_receptor %} active{% endif %}" id="cv-list-tab" data-file-base="{% firstof class_label|slugify page_title|slugify 'gpcr' %}-list">
       <div class="cl-toolbar">
         <div class="dropdown">
           <button id="clLabelDropdownBtn" class="btn btn-primary btn-sm dropdown-toggle" type="button" data-toggle="dropdown">
@@ -261,6 +279,7 @@
 {% endblock %}
 
 {% block addon_js %}
+{% if not single_receptor %}
 <script type="text/javascript" src="{% static 'home/js/snap.svg-min.js' %}"></script>
 <script type="text/javascript" src="{% static 'home/js/typeahead.bundle.min.js' %}"></script>
 <script type="text/javascript" src="{% static 'home/js/d3.v3.min.js' %}"></script>
@@ -322,6 +341,12 @@
 <script src="{% static 'home/js/d3.v4.min.js' %}"></script>
 <script src="{% static 'home/js/gpcrome_svg_export.js' %}"></script>
 <script src="{% static 'home/js/classification/receptor_matrix_export.js' %}"></script>
+{% else %}
+{# Only the List tab: list.js and what it needs #}
+<script src="{% static 'home/js/classification/core.js' %}"></script>
+<script src="{% static 'home/js/d3.v4.min.js' %}"></script>
+<script src="{% static 'home/js/gpcrome_svg_export.js' %}"></script>
+{% endif %}
 <script>
   window.CLASSIFICATION_LIST_DATA = JSON.parse('{{ list_payload_json|escapejs }}');
 </script>
@@ -329,9 +354,11 @@
 {% endblock %}
 
 {% block addon_css %}
+{% if not single_receptor %}
 <link rel="stylesheet" href="{% static 'home/css/classification/family_tree.css' %}" type="text/css" />
 <link rel="stylesheet" href="{% static 'home/css/classification/family_cluster.css' %}" type="text/css" />
 <link rel="stylesheet" href="{% static 'home/css/classification/family_matrix.css' %}" type="text/css" />
+{% endif %}
 <meta name="csrf-token" content="{{ csrf_token }}">
 <style>
 .cv-family-detail {
@@ -362,6 +389,50 @@
 .cv-family-tabs > li > a {
   font-weight: 600;
   margin-top: 10px;
+}
+
+/* Disabled tabs of a single-receptor family, with their note on hover (as on the class page) */
+.cv-family-tabs > li.disabled > span {
+  position: relative;
+  display: block;
+  margin-top: 10px;
+  margin-right: 2px;
+  padding: 10px 15px;
+  border: 1px solid transparent;
+  border-radius: 4px 4px 0 0;
+  font-weight: 600;
+  color: #8a9bad;
+  cursor: not-allowed;
+  background: transparent;
+}
+
+.cv-family-tabs > li.disabled > span::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  z-index: 20;
+  width: max-content;
+  max-width: 320px;
+  transform: translateX(-50%);
+  padding: 7px 10px;
+  border: 1px solid #cbd8e6;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 18px rgba(31, 60, 90, 0.16);
+  color: #3f5368;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 60ms ease;
+}
+
+.cv-family-tabs > li.disabled > span:hover::after {
+  opacity: 1;
 }
 
 .cv-family-title-inline {
