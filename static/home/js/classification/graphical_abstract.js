@@ -1,7 +1,7 @@
 // TEMPORARY -- the "Overview" tab of /classification/levels_and_terms (its first tab, opened on load
 // by this file): two one-off manuscript figures, each in its own sub-tab, both black and outlined.
 //
-// "Graphical abstract": three curved ladder trees side by side, top and bottom aligned, under the title
+// "Classification overview" (key "abstract", the graphical abstract): three curved ladder trees side by side, top and bottom aligned, under the title
 // TITLE, each with its own column headers and with DETAIL_LINES (lines with labels) underneath.
 //   1) homology:          GPCR superfamily -> class (the page's Classes table) -> receptor families of
 //                         EXPANDED_CLASSES only (at most MAX_FAMILIES pills each, the last one "…");
@@ -11,12 +11,12 @@
 //                         physiological ligand -> its receptors (at most MAX_RECEPTORS pills) -> the family
 //   3) modality:          GPCR ligandome -> REPRESENTATIVE_LIGANDS -> modality (low level)
 //   In 1) every link runs from a parent to its children; in 2) and 3) the right-hand columns gather
-//   (receptors into their family, ligands into their modality). Its "Headers" toggle: "Blue text" or
-//   "Tinted pills" (the title on a blue pill, the blue headers on HEADER_PILL_PAINT ones); either way
-//   with SUBHEADERS under some headers. Drawn at ABSTRACT_SIZE: the rows spread out until the plot has
+//   (receptors into their family, ligands into their modality). Headers as tinted pills (the title on
+//   a blue pill, the blue headers on HEADER_PILL_PAINT ones; the "Blue text" alternative's toggle was
+//   dropped on 2026-12-08), with SUBHEADERS under some headers. Drawn at ABSTRACT_SIZE: the rows spread out until the plot has
 //   that aspect ratio, then it's scaled to fit.
 //
-// "Figure 1": one integrated, mirrored tree. Left: GPCR superfamily -> class -> family -> receptors
+// "Detailed overview" (key "figure1", the manuscript's Figure 1): one integrated, mirrored tree. Left: GPCR superfamily -> class -> family -> receptors
 // (FIGURE1's and FIGURE1_EXTRA's receptors; classes without any stay unexpanded). Right, mirrored:
 // physiological ligands -> modality (low level) -> GPCR ligandome, the root at the far right. Straight
 // dotted lines join each receptor to its ligand (FIGURE1_EXTRA's have none). Always in SIDE_PAINT: the
@@ -228,7 +228,7 @@
   const INK = "#000";           // pill outlines and labels, links, dotted lines, black headers, detail lines
   const PILL_FILL = "#fff";
   const HEADER_BLUE = "#22508e";  // the title and the classification-level headers (the class blue of the figures page)
-  // The abstract's "Headers: Tinted pills", the text INK: the title on a pill outlined in
+  // The abstract's header pills (headerPills), the text INK: the title on a pill outlined in
   // HEADER_PILL_BLUE (brighter than HEADER_BLUE) and filled with HEADER_TINT of it (the rest white); a
   // blue header on a pill in HEADER_PILL_PAINT (user, 2026-12-07).
   const HEADER_PILL_BLUE = "#2f7ed8";
@@ -1291,16 +1291,17 @@
 
   // ---------- Figures ----------
   // One entry per sub-tab (data-ga-figure in the template): its plot div, SVG id, file name, parts and
-  // render options. The abstract's headerPills is its "Headers" toggle (false = "Blue text", the
-  // default). Figure 1 is always in colour (its "Black" option was dropped on 2026-12-07).
+  // render options. The abstract always has its headers on pills (headerPills; false would draw them as
+  // blue text, no longer offered since 2026-12-08). Figure 1 is always in colour (its "Black" option was
+  // dropped on 2026-12-07).
   const FIGURES = {
     abstract: {
       host: "ga_plot_abstract",
       svgId: "ga_svg_abstract",
-      file: "graphical_abstract",
+      file: "classification_overview",
       title: TITLE,
       blueHeaders: true,
-      headerPills: false,
+      headerPills: true,
       details: true,
       size: ABSTRACT_SIZE,
       subheaders: SUBHEADERS,
@@ -1309,7 +1310,7 @@
     figure1: {
       host: "ga_plot_figure1",
       svgId: "ga_svg_figure1",
-      file: "figure_1",
+      file: "detailed_overview",
       title: "",
       blueHeaders: false,
       details: false,
@@ -1320,11 +1321,6 @@
       build: function (rows) { return [buildFigure1(rows)]; },
     },
   };
-
-  // A figure's download file name (without extension), with a suffix for the non-default header look.
-  function fileName(figure) {
-    return figure.file + (figure.headerPills ? "_header_pills" : "");
-  }
 
   // The /allgpcrs table rows (one per human receptor, with its primary classification), fetched once
   // from the URL the template puts on the tab pane (data-receptors-url).
@@ -1373,23 +1369,14 @@
     });
     tabLink.tab("show");
 
-    // The abstract's "Headers" toggle ("text" | "pills"): sets its headerPills, marks the button active
-    // and redraws it.
-    $("#ga_abstract_headers_group").on("click", "button", function () {
-      FIGURES.abstract.headerPills = $(this).attr("data-value") === "pills";
-      $(this).addClass("btn-primary active").removeClass("btn-default")
-        .siblings().removeClass("btn-primary active").addClass("btn-default");
-      showFigure("abstract");
-    });
-
     $("#tab-graphical-abstract").on("click", "button[data-ga-download]", function () {
       const figure = FIGURES[$(this).attr("data-ga-figure")];
       const svg = figure && document.getElementById(figure.svgId);
       if (!svg || !window.GPCRomeSvgExport) return;
       if ($(this).attr("data-ga-download") === "png") {
-        window.GPCRomeSvgExport.downloadSvgAsPng(svg, fileName(figure) + ".png", PNG_SCALE);
+        window.GPCRomeSvgExport.downloadSvgAsPng(svg, figure.file + ".png", PNG_SCALE);
       } else {
-        window.GPCRomeSvgExport.downloadSvg(svg, fileName(figure) + ".svg");
+        window.GPCRomeSvgExport.downloadSvg(svg, figure.file + ".svg");
       }
     });
   });

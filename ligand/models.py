@@ -413,7 +413,7 @@ class PhysiologicalLigandStatus(models.Model):
     # Statuses counted as principal: the curated principals, our proposed principals (receptors without a GtP
     # principal) and GtP's proposed ligands (receptors with neither). Every other status counts as secondary.
     # Used by the physiological ligands table's Classification column, the ligand classification figures'
-    # "Curated principal" trees and the receptor classification.
+    # "Principal" trees and the receptor classification.
     PRINCIPAL_STATUSES = frozenset({PRINCIPAL, 'Proposed principal', 'Proposed'})
 
     ligand = models.ForeignKey(Ligand, related_name='physiological_statuses', on_delete=models.CASCADE)

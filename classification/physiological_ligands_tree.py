@@ -1,13 +1,13 @@
 """Ligand classification figures page (/classification/ligand_figures, view
 classification.views.LigandClassificationFigures): the physiological ligands (human variants) of the human receptors
 by their modality (the DB chemotype; the DB's high-level modality category only picks the Small molecule and
-Polypeptide subsets, it is never a tree level). One tree per subset (TREES; All, Small molecule, Polypeptide, Peptide,
-Protein, Class A, Class C), some with an optional receptor class level (Peptide and Protein always by class), each for
-three ligand sets (LIGAND_SETS):
-- GtP principal: the principals GtP states outright (PhysiologicalLigandStatus.gtp_explicit);
-- Curated principal: every curated principal (CURATED_STATUSES: incl. those derived from GtP potency statements, our
+Polypeptide subsets, it is never a tree level). One tree per subset (TREES; All, Small molecules, Peptides & Proteins,
+Peptides, Proteins, Class A, Class C), some with an optional receptor class level (Peptides and Proteins always by
+class), each for two ligand sets (LIGAND_SETS):
+- Principal: every curated principal (CURATED_STATUSES: incl. those derived from GtP potency statements, our
   proposed principals and GtP's proposed ligands), so every human receptor has at least one;
 - All ligands: every physiological ligand, offered only where the tree stays readable (MAX_LEAVES).
+(A third set, "GtP principal" = only the principals GtP states outright, was dropped on 2026-12-08.)
 Principal comes from the curated GtP status, not Endogenous_GTP's, which misses most principal statements.
 Drawn by static/home/js/classification/tree.js, the same renderer and data format as the other classification trees.
 """
@@ -22,17 +22,15 @@ from common.tools import HTMLRemover
 from ligand.models import PhysiologicalLigandStatus
 
 SPECIES = 'Human'
-PRINCIPAL = PhysiologicalLigandStatus.PRINCIPAL
-# Statuses of the "Curated principal" set, the same as the physiological ligands table's "Principal"
+# Statuses of the "Principal" set (key 'curated'), the same as the physiological ligands table's "Principal"
 CURATED_STATUSES = PhysiologicalLigandStatus.PRINCIPAL_STATUSES
 # Trees above this many leaves get too crowded to read, so their "All ligands" version is not offered (the
-# "Curated principal" trees are always drawn; the "All" one has ~220 leaves)
+# "Principal" trees are always drawn; the "All" one has ~220 leaves)
 MAX_LEAVES = 200
 
 # key -> (button label, phrase used in titles)
 LIGAND_SETS = OrderedDict([
-    ('gtp', ('GtP principal', 'principal physiological ligands (as stated by GtP)')),
-    ('curated', ('Curated principal', 'principal physiological ligands (curated)')),
+    ('curated', ('Principal', 'principal physiological ligands')),
     ('all', ('All ligands', 'all physiological ligands')),
 ])
 DEFAULT_LIGAND_SET = 'curated'
@@ -41,16 +39,17 @@ DEFAULT_LIGAND_SET = 'curated'
 # at. filter: (level, value) the tree is about; 'category' = the DB's high-level modality category (Small molecule /
 # Polypeptide), used only as a filter since the pages show one modality level (2026-12-07).
 # class_levels: the levels with the optional class level (None: no class option); class_default: shown first.
-# A tree never starts with the term it is about (its only top node): Peptide and Protein start at the class, and so
-# have no class option (without it only the ligands would be left), like Class A and C start below their class.
+# A tree never starts with the term it is about (its only top node): Peptides and Proteins start at the class, and
+# so have no class option (without it only the ligands would be left), like Class A and C start below their class.
+# Labels are plural (2026-12-08); the keys and filters keep the DB terms.
 TREES = OrderedDict([
     ('all', {'label': 'All', 'filter': None, 'levels': ['chemotype']}),
-    ('small-molecule', {'label': 'Small molecule', 'filter': ('category', 'Small molecule'), 'levels': ['chemotype'],
+    ('small-molecule', {'label': 'Small molecules', 'filter': ('category', 'Small molecule'), 'levels': ['chemotype'],
                         'class_levels': ['class', 'chemotype'], 'class_default': False}),
-    ('polypeptide', {'label': 'Polypeptide', 'filter': ('category', 'Polypeptide'), 'levels': ['chemotype'],
+    ('polypeptide', {'label': 'Peptides & Proteins', 'filter': ('category', 'Polypeptide'), 'levels': ['chemotype'],
                      'class_levels': ['chemotype', 'class'], 'class_default': False}),
-    ('peptide', {'label': 'Peptide', 'filter': ('chemotype', 'Peptide'), 'levels': ['class']}),
-    ('protein', {'label': 'Protein', 'filter': ('chemotype', 'Protein'), 'levels': ['class']}),
+    ('peptide', {'label': 'Peptides', 'filter': ('chemotype', 'Peptide'), 'levels': ['class']}),
+    ('protein', {'label': 'Proteins', 'filter': ('chemotype', 'Protein'), 'levels': ['class']}),
     ('class-a', {'label': 'Class A', 'filter': ('class', 'A'), 'levels': ['chemotype']}),
     ('class-c', {'label': 'Class C', 'filter': ('class', 'C'), 'levels': ['chemotype']}),
 ])
@@ -81,10 +80,10 @@ def _ligand_rows():
     sets the pair belongs to. Mouse/rat ligand variants are kept (counted as receptors) but flagged."""
     config = Classification_tree.CLASS_VISUALIZATION_CONFIG
     rows = []
-    for name, category, chemotype, family_slug, receptor_id, status, explicit in (
+    for name, category, chemotype, family_slug, receptor_id, status in (
             PhysiologicalLigandStatus.objects.filter(receptor__species__common_name=SPECIES).values_list(
                 'ligand__name', 'ligand__classification__modality__name', 'ligand__classification__chemotype__name',
-                'receptor__family__slug', 'receptor_id', 'status', 'gtp_explicit')):
+                'receptor__family__slug', 'receptor_id', 'status')):
         label = ligand_label(name)
         variant = SPECIES_VARIANT_RE.search(label)
         class_code = GPCR_CLASS_CODE_BY_SLUG.get((family_slug or '')[:3], 'U')
@@ -93,8 +92,6 @@ def _ligand_rows():
         sets = {'all'}
         if status in CURATED_STATUSES:
             sets.add('curated')
-        if status == PRINCIPAL and explicit:    # not GtP's explicit "Proposed" ligands
-            sets.add('gtp')
         rows.append({
             'label': SPECIES_VARIANT_RE.sub('', label),
             'other_species': bool(variant and variant.group(1) != SPECIES),
