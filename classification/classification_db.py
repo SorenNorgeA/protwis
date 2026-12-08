@@ -18,8 +18,9 @@ try:
 except Exception:
     cache_alignment = cache
 
-# v6: ClassificationV2 vocabulary, one row per modality of a receptor (2026-11-28); v7: sense Vision -> Sight
-CLASSIFICATION_ROWS_CACHE_KEY = "classification:tree_rows:db:v7"
+# v6: ClassificationV2 vocabulary, one row per modality of a receptor (2026-11-28); v7: sense Vision -> Sight;
+# v8: modality Orphan -> Unknown (2026-12-08)
+CLASSIFICATION_ROWS_CACHE_KEY = "classification:tree_rows:db:v8"
 CLASSIFICATION_ROWS_CACHE_TIMEOUT = 60 * 60 * 24  # 24h
 
 D3_EMPTY_LABEL = "Other / unknown"

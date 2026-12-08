@@ -431,7 +431,7 @@
         { data: 'ligand_type' },   // Modality (the DB chemotype)
         { data: 'classes' }
       ],
-      order: [],  // keep the server's row order (alphabetical, Orphan last) until the user sorts
+      order: [],  // keep the server's row order (alphabetical, Unknown last) until the user sorts
       paging:false, searching:true, ordering:true, info:false,
       autoWidth:false, orderCellsTop:true, dom:'t'
     });
@@ -535,7 +535,7 @@
         { data: 'class_symbol' },
         { data: 'receptor_family' },
         { data: 'chemotype' },       // Modality (the DB chemotype)
-        { data: 'sense' }            // Non-sensory, Olfaction, Taste, ..., Orphan
+        { data: 'sense' }            // Non-sensory, Olfaction, Taste, ..., Unknown
       ],
       order: [],  // keep the server order (class, then family) until the user sorts
       paging:false, searching:true, ordering:true, info:false,

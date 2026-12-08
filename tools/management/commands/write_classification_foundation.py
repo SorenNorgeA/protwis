@@ -76,6 +76,9 @@ STATUS_DECISIONS = OrderedDict([
 
 # Renamed sense categories (old name in the receptor review workbook -> name in ClassificationV2)
 SENSE_RENAMES = {'Vision': 'Sight'}
+# Renamed modality terms, in both the Modality and the Modality category column (old name in the receptor review
+# workbook -> name in ClassificationV2): receptors without a known physiological ligand (user, 2026-12-08)
+MODALITY_RENAMES = {'Orphan': 'Unknown'}
 
 # Columns (1-based) shared by ClassificationV2.xlsx and Receptor_classification_v2.xlsx
 C_UNIPROT, C_GENE, C_FAMILY, C_MODALITY, C_MODALITY_ORDER, C_CATEGORY, C_CATEGORY_ORDER, C_CLASS, C_SENSE = range(1, 10)
@@ -138,15 +141,22 @@ class Command(BaseCommand):
         sheet = openpyxl.load_workbook(path, data_only=True)['Classification']
         rows = []
         renamed = Counter()
+        renamed_modalities = Counter()
         for values in sheet.iter_rows(min_row=2, max_col=N_COLUMNS, values_only=True):
             if values[C_UNIPROT - 1]:
                 row = list(values)
                 if row[C_SENSE - 1] in SENSE_RENAMES:
                     renamed[row[C_SENSE - 1]] += 1
                     row[C_SENSE - 1] = SENSE_RENAMES[row[C_SENSE - 1]]
+                for column, label in ((C_MODALITY, 'Modality'), (C_CATEGORY, 'Modality category')):
+                    if row[column - 1] in MODALITY_RENAMES:
+                        renamed_modalities[(label, row[column - 1])] += 1
+                        row[column - 1] = MODALITY_RENAMES[row[column - 1]]
                 rows.append(row)
         for old, count in sorted(renamed.items()):
             self.stdout.write('Sense %s -> %s: %d rows' % (old, SENSE_RENAMES[old], count))
+        for (label, old), count in sorted(renamed_modalities.items()):
+            self.stdout.write('%s %s -> %s: %d rows' % (label, old, MODALITY_RENAMES[old], count))
         return rows
 
     def apply_decisions(self, rows):

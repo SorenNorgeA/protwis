@@ -208,7 +208,7 @@ const coloringSchemesOdorant = {
 function getLastLegendLabelForColorBy(colorBy) {
   const cb = normKey(colorBy);
   if (cb === "Class") return "U";
-  if (cb === "Chemotype") return "Orphan";  // ClassificationV2 label (was "Orphan receptors")
+  if (cb === "Chemotype") return "Unknown";  // ClassificationV2 label (was "Orphan" until 2026-12-08)
   if (cb === "Sense") return "Unknown";
   return null;
 }
@@ -517,8 +517,8 @@ function rebuildWheelLegend(locationId, wheelType) {
 // ==== TEMP_STACKED_MODALITY_LEGEND (2026-12-08) — for a figure only, delete afterwards. ====
 // Remove this block and, in rebuildWheelLegend, the `if (colorBy === "Chemotype") { ... } else ` in front of
 // `if (mode === "row")`. When coloured by Modality the bottom legend becomes one stacked column under a bold
-// "Modality" header: Orphan, Peptide, Protein, Polysaccharide, then the rest alphabetically.
-const TEMP_MODALITY_LEGEND_FIRST = ["Orphan", "Peptide", "Protein", "Polysaccharide"];
+// "Modality" header: Unknown (was Orphan), Peptide, Protein, Polysaccharide, then the rest alphabetically.
+const TEMP_MODALITY_LEGEND_FIRST = ["Unknown", "Peptide", "Protein", "Polysaccharide"];
 
 function tempSortModalityLegend(labels) {
   const firstIndex = lbl => TEMP_MODALITY_LEGEND_FIRST.findIndex(f => f.toLowerCase() === normKey(lbl).toLowerCase());

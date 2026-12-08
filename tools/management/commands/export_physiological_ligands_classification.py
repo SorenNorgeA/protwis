@@ -93,6 +93,9 @@ AI_POLY_TASK = (
     "(true/false) and reasoning (one or two sentences on how the ligand is usually described).")
 
 ORPHAN = 'Orphan'
+# The orphan modality as the DB may spell it: write_classification_foundation renames ORPHAN to 'Unknown'
+# (user, 2026-12-08)
+ORPHAN_TERMS = {ORPHAN, 'Unknown'}
 ION = 'Ion'
 SMALL_MOLECULE = 'Small molecule'
 POLYPEPTIDE = 'Polypeptide'
@@ -312,7 +315,7 @@ class Command(BaseCommand):
         """Ligand vocabulary = receptor classification terms minus ' receptors', Orphan excluded."""
         self.chemotype_modality = {}
         for chem, mod in ProteinFamilyClassification.objects.values_list('chemotype__name', 'modality__name').distinct():
-            if chem and mod and strip_receptors(mod) != ORPHAN:
+            if chem and mod and strip_receptors(mod) not in ORPHAN_TERMS:
                 self.chemotype_modality[strip_receptors(chem)] = strip_receptors(mod)
         self.modality_chemotypes = defaultdict(list)
         for chem in sorted(self.chemotype_modality):
@@ -427,14 +430,14 @@ class Command(BaseCommand):
                 else:
                     receptor['via'] = 'none'
                     receptor['flags'].add('REC_UNCLASSIFIED')
-            receptor['orphan'] = bool(receptor['tags']) and receptor['tags'][0]['modality'] == ORPHAN
+            receptor['orphan'] = bool(receptor['tags']) and receptor['tags'][0]['modality'] in ORPHAN_TERMS
 
     # ------------------------------------------------------------ classify
 
     def matching_tag(self, receptor, modality):
         """The receptor's best non-orphan tag with the given modality (order 1 preferred)."""
         for tag in receptor['tags']:
-            if tag['modality'] == modality and tag['modality'] != ORPHAN:
+            if tag['modality'] == modality and tag['modality'] not in ORPHAN_TERMS:
                 return tag
         return None
 

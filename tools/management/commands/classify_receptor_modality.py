@@ -73,6 +73,9 @@ C_UNIPROT, C_GENE, C_FAMILY, C_MODALITY, C_MODALITY_ORDER, C_CATEGORY, C_CATEGOR
     1, 2, 3, 4, 5, 6, 7, 8, 9, 9
 
 ORPHAN = 'Orphan'
+# The orphan modality as ClassificationV2 may spell it: write_classification_foundation renames ORPHAN to 'Unknown'
+# (user, 2026-12-08)
+ORPHAN_TERMS = {ORPHAN, 'Unknown'}
 HUMAN = 'Human'
 # Same class under its current label (the aa cutoff is no longer part of the label: < 40 aa Peptide, > 100 aa
 # Protein, in between by common name, see export_physiological_ligands_classification) -> reported as "Same"
@@ -455,7 +458,7 @@ class Command(BaseCommand):
             ligand_modalities = {ligand['modality'] for ligand in receptor['ligands'].values()} if receptor else set()
 
             result = {'row': row, 'uniprot': uniprot, 'receptor': receptor, 'current': (current_category, current_modality),
-                      'use_proposed': renamed[1] != ORPHAN}
+                      'use_proposed': renamed[1] not in ORPHAN_TERMS}
             if uniprot in seen or sheet.cell(row, C_MODALITY_ORDER).value not in (1, None):
                 result.update(category=renamed[0], modality=renamed[1], category_rule='-', modality_rule='-',
                               status=SECONDARY_ROW, reason='%s found among the ligands: %s' % (

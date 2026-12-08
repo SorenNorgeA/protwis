@@ -1427,7 +1427,7 @@ var MANUAL_RADIUS_SCALE = {
     "Class:V1": 0.5,
 
     // Modality (the DB chemotype; tree type key "Chemotype"):
-    "Chemotype:Orphan": 0.8,
+    "Chemotype:Unknown": 0.8,  // was "Chemotype:Orphan" (modality renamed 2026-12-08)
 
     // Levels & terms page: Modality, Modality -> Receptor family, and Class -> Receptor family
     "LevelsTerms:Chemotypes": 0.5,
@@ -1812,7 +1812,7 @@ function renderOrphanLegendPills(svgId, labels, options) {
     svg.attr("height", newH);
     svg.attr("viewBox", "0 0 " + baseW + " " + newH);
 
-    const stroke = custom_get_chemotype_color("Orphan");  // ClassificationV2 label (was "Orphan receptors")
+    const stroke = custom_get_chemotype_color("Unknown");  // the orphans' modality (ClassificationV2 "Orphan" until 2026-12-08)
     const g = svg.append("g")
         .attr("class", "orphan-legend")
         .attr("transform", "translate(0," + (baseH + padTop) + ")");

@@ -23,16 +23,17 @@ MODALITY_LOW_LEVEL_COLORS = {
     # The Class A blue, by the user's choice (2026-12-07; was olive #BCBD22). Linked rather than copied, so it
     # follows Class A if that ever changes.
     "Small mol – Other": GPCR_CLASS_COLORS["A"],
-    "Orphan": "#a0b8ba",
+    # Receptors without a known physiological ligand; was "Orphan" (user, 2026-12-08)
+    "Unknown": "#a0b8ba",
 }
 
 # Modality (high level) = ProteinFamilyClassificationModality.name ("modality" in the DB). A high-level term with a
-# single low-level term (Polysaccharide, Orphan) shares its colour. Not shown on any page at present (see above).
+# single low-level term (Polysaccharide, Unknown) shares its colour. Not shown on any page at present (see above).
 MODALITY_HIGH_LEVEL_COLORS = {
     "Small molecule": "#1f78b4",
     "Polypeptide": "#2CA02C",
     "Polysaccharide": MODALITY_LOW_LEVEL_COLORS["Polysaccharide"],
-    "Orphan": MODALITY_LOW_LEVEL_COLORS["Orphan"],
+    "Unknown": MODALITY_LOW_LEVEL_COLORS["Unknown"],
 }
 
 MODALITY_LOW_LEVEL_COLORS_JSON = json.dumps(MODALITY_LOW_LEVEL_COLORS)

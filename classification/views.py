@@ -39,16 +39,17 @@ class ClassificationVisualizationMixin:
     # family catalog's orphan split, the graphical abstract's ordering). The legacy "... receptors" labels (old
     # Classification.xlsx) are still mapped onto these groups.
     MODALITY_GROUP_LABELS = [
-        "Orphan",
         "Polypeptide",
         "Polysaccharide",
         "Small molecule",
+        "Unknown",
     ]
     SMALL_MOLECULE_MODALITY_GROUP_LABEL = "Small molecule"
-    ORPHAN_MODALITY_KEYS = {"orphan", "orphan receptors"}
+    # The modality of receptors without a known physiological ligand ("Orphan" until 2026-12-08)
+    ORPHAN_MODALITY_KEYS = {"unknown", "orphan receptors"}
     POLYPEPTIDE_MODALITY_KEYS = {"polypeptide", "peptide receptors", "protein receptors", "polypeptide receptors"}
     POLYSACCHARIDE_MODALITY_KEYS = {"polysaccharide", "polysaccharide receptors"}
-    ORPHAN_MODALITY_GROUP_LABEL = "Orphan"
+    ORPHAN_MODALITY_GROUP_LABEL = "Unknown"
     ORPHAN_SEARCH_SPLIT_LABELS = {"orphan receptors", "orphans receptors"}
     UNCLASSIFIED_BROWSER_LABEL = "Unclassified / Other GPCRs"
     UNCLASSIFIED_CLASS_NAME_CANDIDATES = ("Unclassified", "Classless", "Other GPCRs", "Unclassified / Other GPCRs")
@@ -107,7 +108,7 @@ class ClassificationVisualizationMixin:
     # main tree. Orphan-tagged receptors exist in B2/C/Unclassified too, but generalizing the split
     # is a visual redesign (it also requires a tree.js change) -- out of scope here.
     ORPHAN_SPLIT_CLASS_KEYS = {"A"}
-    ORPHAN_CHEMOTYPE_KEYS = {"orphan", "orphan receptors"}
+    ORPHAN_CHEMOTYPE_KEYS = {"unknown", "orphan receptors"}  # the modality term (was "Orphan")
 
     @classmethod
     def normalize_visualization_class_key(cls, raw_value):
@@ -215,9 +216,9 @@ class ClassificationVisualizationMixin:
     @staticmethod
     def _modality_sort_key(term):
         """Display order of the modalities (the DB chemotypes, the only modality level the pages show):
-        alphabetical, Orphan last."""
+        alphabetical, Unknown last."""
         key = str(term or "").strip().lower()
-        return (key == "orphan", key)
+        return (key == "unknown", key)
 
     def _excluded_from_chemotype_tree(self, row):
         """Classification rows left out of the chemotype trees: an excluded chemotype or sense (olfactory)."""
@@ -1084,7 +1085,7 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
 
         # ---------- Receptor families: one row per (class, family, modality, sense) ----------
         # Modality = the DB chemotype. A family with two tags (chemotype order 1 and 2) gets one row
-        # per tag. Sense is the DB value as-is, except "Unknown", which is shown as "Orphan".
+        # per tag. Sense is the DB value as-is (its "Unknown" was shown as "Orphan" until 2026-12-08).
         rf_tuples = set()
         for row in rows:
             fam = row["receptor_family"]
@@ -1092,8 +1093,6 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
             sense = (row["sense"] or "").strip()
             if not fam or not chemotype or not sense:
                 continue
-            if sense.lower() == "unknown":
-                sense = "Orphan"
             rf_tuples.add((row["class_symbol"], fam, chemotype, sense))
 
         rf_rows = [
@@ -1132,11 +1131,11 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
         """Rows of the Modality table: {ligand_type: modality (the DB chemotype), classes: "A, B1, D1, ...",
         ligand_group: the DB's high-level group}. A class counts when any of its receptors has the modality, at any
         order (the user's choice); the non-human classes come from NON_HUMAN_MODALITY_CLASSES. Ordered by
-        _modality_sort_key (alphabetical, Orphan last), like the trees.
+        _modality_sort_key (alphabetical, Unknown last), like the trees.
 
         ligand_group is not shown on the page: only the temporary graphical abstract (graphical_abstract.js, abstract
         tree 3) reads it, to order its modalities by group. In this row order its groups still come out as
-        Polypeptide, Polysaccharide, Small molecule, Orphan, so that figure is unchanged."""
+        Polypeptide, Polysaccharide, Small molecule, Unknown, so that figure is unchanged."""
         class_order = [row["code"] for row in classes_table]
 
         def class_sort_key(token):

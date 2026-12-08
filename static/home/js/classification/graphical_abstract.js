@@ -77,7 +77,7 @@
     "Small mol – Monoamine": ["serotonin", "dopamine"],
     "Small mol – Monoatomic ion": ["Ca<sup>2+</sup>"],
     "Small mol – Other": ["adenosine", "ATP"],
-    "Orphan": ["Unknown"],
+    "Unknown": ["Unknown"],  // the modality was "Orphan" until 2026-12-08
   };
   // Low-level modalities moved to the top of their high-level group (otherwise the page's table order).
   const LOW_FIRST = ["Small mol – Monoatomic ion"];
@@ -112,7 +112,7 @@
     ["TAS1R3", "sweet/umami tastants", "Small mol – Other"],
     ["FZD1", "Wnt-5a", "Protein"],
     ["FZD2", "Wnt-5a", "Protein"],
-    ["GPR157", "unknown", "Orphan"],                     // Class G's only receptor; lowercase as the other labels (user, 2026-12-08)
+    ["GPR157", "unknown", "Unknown"],                     // Class G's only receptor; lowercase as the other labels (user, 2026-12-08)
     ["GPR143", "levodopa", "Small mol – Amino acid"],    // Class L's only receptor
     ["OR51E1", "odorants", "Small mol – Other"],
     ["OR51E2", "odorants", "Small mol – Other"],
