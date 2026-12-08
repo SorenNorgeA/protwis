@@ -63,9 +63,17 @@
   {
     "column_group": "Physiological ligands",
     "json_id": "gtp_classification",
-    "title": "GtP Classification",
+    "title": "Classification",
     "data_type": "textselect",
     "allow_filter": true
+  },
+  {
+    "column_group": "Physiological ligands",
+    "json_id": "chemotype",
+    "title": "Modality",
+    "data_type": "textselect",
+    "allow_filter": true,
+    "width": "160px"
   },
   {
     "column_group": "Physiological ligands",
@@ -73,14 +81,6 @@
     "title": "Potency Ranking",
     "data_type": "numeric",
     "allow_filter": true
-  },
-  {
-    "column_group": "Physiological ligands",
-    "json_id": "chemotype",
-    "title": "Classification",
-    "data_type": "textselect",
-    "allow_filter": true,
-    "width": "160px"
   },
   {
     "column_group": "Physiological ligands",

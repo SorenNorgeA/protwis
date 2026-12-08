@@ -12,7 +12,7 @@ from django.db.models import BooleanField, Exists, OuterRef, Subquery, TextField
 from common.models import WebResource, WebLink
 from interaction.models import StructureLigandInteraction
 from ligand.functions import standardize_smiles
-from ligand.models import Endogenous_GTP, LigandID, LigandPeptideStructure
+from ligand.models import Endogenous_GTP, LigandID, LigandPeptideStructure, PhysiologicalLigandStatus
 from protein.models import Gene
 from signprot.models import SignprotComplex
 from structure.models import StructureType
@@ -161,6 +161,19 @@ def _publications_by_pair():
         references.sort(key=lambda reference: reference['year'])
     return publications
 
+def _classification_by_pair():
+    """'Principal' or 'Secondary' for each (ligand, receptor) pair, from the curated status
+    (PhysiologicalLigandStatus), not Endogenous_GTP's, which misses most principal statements.
+
+    GtP's principals, GtP's proposed ligands and our proposed principals are all 'Principal'
+    (PhysiologicalLigandStatus.PRINCIPAL_STATUSES).
+    """
+    return {
+        (ligand, receptor): (PhysiologicalLigandStatus.PRINCIPAL if status in PhysiologicalLigandStatus.PRINCIPAL_STATUSES
+                             else PhysiologicalLigandStatus.SECONDARY)
+        for ligand, receptor, status in PhysiologicalLigandStatus.objects.values_list('ligand', 'receptor', 'status')
+    }
+
 #------------#
 # Main Query #
 #------------#
@@ -169,7 +182,8 @@ def PhysiologicalLigandsTableRows():
 
     Covers Endogenous_GTP entries whose ligand has a Guide to Pharmacology ID. Where a pair has several
     Endogenous_GTP entries, the first (lowest pk) is used. All experimental and model structures of the pair
-    are listed, as JSON lists of PDB codes.
+    are listed, as JSON lists of PDB codes. The classification (Principal/Secondary) is the curated one,
+    see _classification_by_pair.
     """
     queryset = Endogenous_GTP.objects.annotate(
         gtp_ligand_index=_gtp_ligand_index(),
@@ -200,7 +214,6 @@ def PhysiologicalLigandsTableRows():
         "ligand__inchikey",
         "ligand__sequence",
         "gtp_ligand_index",
-        "endogenous_status",
         "potency_ranking",
         "pec50",
         "pKi",
@@ -215,6 +228,7 @@ def PhysiologicalLigandsTableRows():
     model_structure_types = set(StructureType.objects.filter(origin='model').values_list('slug', flat=True))
 
     publications = _publications_by_pair()
+    classifications = _classification_by_pair()
     previews = {}
     rows = []
     seen_pairs = set()
@@ -252,10 +266,11 @@ def PhysiologicalLigandsTableRows():
             'ligand_id': data['ligand'],
             'ligand_name': data['ligand__name'],
             'gtp_ligand_index': data['gtp_ligand_index'],
-            'gtp_classification': data['endogenous_status'].title() if data['endogenous_status'] else None,
+            # Shown as "Classification"; the field keeps its old name
+            'gtp_classification': classifications.get(pair),
             'potency_ranking': int(data['potency_ranking']) if data['potency_ranking'] is not None else None,
             # Receptor-vocabulary classification of the ligand (ligand.LigandClassification); never null, the
-            # structure popover reads the chemotype ("Peptide" draws a peptide)
+            # structure popover reads the chemotype (shown as "Modality"; "Peptide" draws a peptide)
             'modality': data['ligand__classification__modality__name'] or UNCLASSIFIED_LIGAND,
             'chemotype': data['ligand__classification__chemotype__name'] or UNCLASSIFIED_LIGAND,
             'smiles': data['ligand__smiles'] or None,

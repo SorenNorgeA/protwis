@@ -332,10 +332,12 @@ class PhysiologicalLigandsTable(models.Model):
     ligand_name = models.TextField(null=False)  # plain text, filtered and ordered on
     ligand_name_formatting = JSONField(default=list, null=True)
     gtp_ligand_index = models.CharField(max_length=50, null=True)
+    # Shown as "Classification": "Principal" or "Secondary", from the curated ligand.PhysiologicalLigandStatus
+    # (despite the field name, not only GtP's statements)
     gtp_classification = models.CharField(max_length=200, null=True)
     potency_ranking = models.IntegerField(null=True)
     # Ligand classification in the receptor vocabulary (ligand.LigandClassification): modality = high level
-    # (e.g. "Small molecule"), chemotype = low level, shown as "Classification" (e.g. "Peptide")
+    # (e.g. "Small molecule"), chemotype = low level, shown as "Modality" (e.g. "Peptide")
     modality = models.CharField(max_length=100, null=True)
     chemotype = models.CharField(max_length=100, null=True)
     smiles = models.TextField(null=True)

@@ -22,10 +22,9 @@ from common.tools import HTMLRemover
 from ligand.models import PhysiologicalLigandStatus
 
 SPECIES = 'Human'
-PRINCIPAL = 'Principal'
-# Statuses of the "Curated principal" set: the curated principals, our proposed principals (receptors without a
-# GtP principal) and GtP's proposed ligands (receptors with neither). The receptor classification uses the same.
-CURATED_STATUSES = {PRINCIPAL, 'Proposed principal', 'Proposed'}
+PRINCIPAL = PhysiologicalLigandStatus.PRINCIPAL
+# Statuses of the "Curated principal" set, the same as the physiological ligands table's "Principal"
+CURATED_STATUSES = PhysiologicalLigandStatus.PRINCIPAL_STATUSES
 # Trees above this many leaves get too crowded to read, so their "All ligands" version is not offered (the
 # "Curated principal" trees are always drawn; the "All" one has ~220 leaves)
 MAX_LEAVES = 200

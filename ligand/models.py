@@ -408,6 +408,14 @@ class PhysiologicalLigandStatus(models.Model):
     "Proposed secondary", "Proposed"). Curated in data/ligand_classification (Ligand_classification.xlsx), because
     the GtP build misses most principal statements; built by build_ligand_classification from the "Receptor ligands"
     sheet of gpcrdb_data/ligand_data/Physiological_ligand_classification.xlsx."""
+    PRINCIPAL = 'Principal'
+    SECONDARY = 'Secondary'
+    # Statuses counted as principal: the curated principals, our proposed principals (receptors without a GtP
+    # principal) and GtP's proposed ligands (receptors with neither). Every other status counts as secondary.
+    # Used by the physiological ligands table's Classification column, the ligand classification figures'
+    # "Curated principal" trees and the receptor classification.
+    PRINCIPAL_STATUSES = frozenset({PRINCIPAL, 'Proposed principal', 'Proposed'})
+
     ligand = models.ForeignKey(Ligand, related_name='physiological_statuses', on_delete=models.CASCADE)
     receptor = models.ForeignKey(Protein, on_delete=models.CASCADE)
     status = models.CharField(max_length=30)
