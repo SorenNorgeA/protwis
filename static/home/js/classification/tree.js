@@ -2077,7 +2077,7 @@ function renderLeafDotLegend(svgId, entries, options, style) {
 }
 
 // ---------- Ladder layout (meta.layout "ladder") ----------
-// The Levels & terms Sense trees since 2026-12-10 (user: "ladder trees", like the graphical abstract's):
+// The Levels & terms Sense trees, drawn like the All categories figures' trees (all_categories.js):
 // one column of pills per depth, left to right, every pill in a column as wide as the column's widest;
 // the leaves LADDER.rowPitch apart in tree order, LADDER.groupGap rows more between two depth-1
 // subtrees, every other node centred on its first and last child; links as horizontal cubic curves from

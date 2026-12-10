@@ -355,8 +355,8 @@ function rebuildWheelLegend(locationId, wheelType) {
   const fontSizeNumber = parseFloat(fontSize) || 11;
   const circleRadius = Math.round(fontSizeNumber * 0.4);
 
-  if (colorBy === "Chemotype") {  // TEMPORARY stacked Modality legend — see TEMP_STACKED_MODALITY_LEGEND below
-    tempDrawStackedModalityLegend(legendGroup, labels, {
+  if (colorBy === "Chemotype") {  // the stacked Modality legend, see STACKED_MODALITY_LEGEND below
+    drawStackedModalityLegend(legendGroup, labels, {
       startX, startY, spacingY, fontSize, fontFamily, fontSizeNumber, circleRadius, colorForLabel,
     });
   } else if (mode === "row") {
@@ -496,8 +496,8 @@ function rebuildWheelLegend(locationId, wheelType) {
   const legendBBox = legendGroup.node()?.getBBox();
   if (legendBBox) {
     let addBottomHeight;
-    if (colorBy === "Chemotype") {  // TEMPORARY: the stacked Modality legend sits in the plot's bottom-left corner
-      addBottomHeight = tempPlaceStackedModalityLegend(legendGroup, legendBBox, baseHeight);
+    if (colorBy === "Chemotype") {  // the stacked Modality legend sits in the plot's bottom-left corner
+      addBottomHeight = placeStackedModalityLegend(legendGroup, legendBBox, baseHeight);
     } else {
       const centerOffsetX = (baseWidth - legendBBox.width) / 2 - legendBBox.x;
       legendGroup.attr("transform", `translate(${centerOffsetX}, 0)`);
@@ -519,31 +519,28 @@ function rebuildWheelLegend(locationId, wheelType) {
   }
 }
 
-// ==== TEMP_STACKED_MODALITY_LEGEND (2026-12-08) — for a figure only, delete afterwards. ====
-// Remove this block and, in rebuildWheelLegend, the `if (colorBy === "Chemotype") { ... } else ` in front of
-// `if (mode === "row")`, and the `if (colorBy === "Chemotype") { ... } else { ... }` around the centring (keep
-// the else branch's three lines). When coloured by Modality the bottom legend becomes one stacked column under a
-// bold "Modality" header: Unknown (was Orphan), Peptide, Protein, Polysaccharide, then the rest alphabetically.
-// It sits in the plot's bottom-left corner, beside the round wheel, so the SVG doesn't grow below the plot
-// (user, 2026-12-08).
-// px in from the plot's left and bottom edges (user: "snugged into the plot", 2026-12-08). Measured 2026-12-08 on the
-// classic wheel: up to 40 in both directions clears every wheel label; at 45 "Small mol – Amino acid" touches the
-// Hydroxycarboxylic family label.
-const TEMP_MODALITY_LEGEND_PAD_LEFT = 25;
-const TEMP_MODALITY_LEGEND_PAD_BOTTOM = 25;
+// ==== STACKED_MODALITY_LEGEND ====
+// When the wheel is coloured by Modality, its bottom legend is one stacked column under a bold "Modality" header:
+// MODALITY_LEGEND_FIRST in that order, then the rest alphabetically. It sits in the plot's bottom-left corner,
+// beside the round wheel, so the SVG doesn't grow below the plot. (rebuildWheelLegend branches on
+// colorBy === "Chemotype" twice: to draw it, and to place it instead of centring it under the plot.)
+// px in from the plot's left and bottom edges. On the classic wheel up to 40 in both directions clears every wheel
+// label; at 45 "Small mol – Amino acid" touches the Hydroxycarboxylic family label.
+const MODALITY_LEGEND_PAD_LEFT = 25;
+const MODALITY_LEGEND_PAD_BOTTOM = 25;
 
 // Move the drawn legend (`bbox` = its untransformed box) into the plot's bottom-left corner, the pads in from its
 // edges. Returns the height to add below the plot: none.
-function tempPlaceStackedModalityLegend(legendGroup, bbox, plotHeight) {
-  const dx = TEMP_MODALITY_LEGEND_PAD_LEFT - bbox.x;
-  const dy = plotHeight - TEMP_MODALITY_LEGEND_PAD_BOTTOM - (bbox.y + bbox.height);
+function placeStackedModalityLegend(legendGroup, bbox, plotHeight) {
+  const dx = MODALITY_LEGEND_PAD_LEFT - bbox.x;
+  const dy = plotHeight - MODALITY_LEGEND_PAD_BOTTOM - (bbox.y + bbox.height);
   legendGroup.attr("transform", `translate(${dx}, ${dy})`);
   return 0;
 }
-const TEMP_MODALITY_LEGEND_FIRST = ["Unknown", "Peptide", "Protein", "Polysaccharide"];
+const MODALITY_LEGEND_FIRST = ["Unknown", "Peptide", "Protein", "Polysaccharide"];
 
-function tempSortModalityLegend(labels) {
-  const firstIndex = lbl => TEMP_MODALITY_LEGEND_FIRST.findIndex(f => f.toLowerCase() === normKey(lbl).toLowerCase());
+function sortModalityLegend(labels) {
+  const firstIndex = lbl => MODALITY_LEGEND_FIRST.findIndex(f => f.toLowerCase() === normKey(lbl).toLowerCase());
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
   return (labels || []).slice().sort((a, b) => {
     const ia = firstIndex(a), ib = firstIndex(b);
@@ -556,7 +553,7 @@ function tempSortModalityLegend(labels) {
   });
 }
 
-function tempDrawStackedModalityLegend(legendGroup, labels, o) {
+function drawStackedModalityLegend(legendGroup, labels, o) {
   // Tight stacking: one line of text per item (the other legends use a 25px step). Raise the factors for air.
   const lineStep = Math.round(o.fontSizeNumber * 1.35);   // item to item (15px at 11px)
   const headerStep = Math.round(o.fontSizeNumber * 1.6);  // header to first item (18px at 11px)
@@ -569,7 +566,7 @@ function tempDrawStackedModalityLegend(legendGroup, labels, o) {
     .style("font-weight", "bold")
     .text("Modality");
 
-  tempSortModalityLegend(labels).forEach((label, i) => {
+  sortModalityLegend(labels).forEach((label, i) => {
     const cy = o.startY + headerStep + i * lineStep;
     legendGroup.append("circle")
       .attr("cx", o.startX)
@@ -586,7 +583,7 @@ function tempDrawStackedModalityLegend(legendGroup, labels, o) {
       .text(displayLegendLabel(label, "Chemotype"));
   });
 }
-// ==== END TEMP_STACKED_MODALITY_LEGEND ====
+// ==== END STACKED_MODALITY_LEGEND ====
 
 // =========================================================
 // === Custom wheel wrapper ===

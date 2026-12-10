@@ -1,9 +1,9 @@
-// TEMPORARY -- the "All categories" tab of /classification/levels_and_terms (its first tab, opened on
-// load by this file; "Overview" until 2026-12-09): three one-off manuscript figures, each in its own
-// sub-tab.
+// The "All categories" tab of /classification/levels_and_terms (the page's first tab): three figures
+// that set the classification's categories side by side, each in its own sub-tab.
 //
-// "Graphical abstract" (key "abstract"; "Classification overview" until 2026-12-09): three curved ladder trees side by side, top and bottom aligned, under the title
-// TITLE, each with its own column headers and with DETAIL_LINES (lines with labels) underneath.
+// "Graphical abstract" (key "abstract"): three curved ladder trees side by side, top and bottom
+// aligned, under the title TITLE, each with its own column headers and with DETAIL_LINES (lines with
+// labels) underneath.
 //   1) homology:          GPCR superfamily -> class (the page's Classes table, plus the figure-only
 //                         ABSTRACT_EXTRA_CLASSES; each pill's code left-aligned, its descriptor
 //                         centred in the rest, drawSplitLabel) -> receptor families of
@@ -14,16 +14,16 @@
 //                         physiological ligand -> its receptors (at most MAX_RECEPTORS pills) -> the family
 //   3) modality:          GPCR ligandome -> REPRESENTATIVE_LIGANDS -> modality (low level)
 //   In 1) every link runs from a parent to its children; in 2) and 3) the right-hand columns gather
-//   (receptors into their family, ligands into their modality). Headers as tinted pills (the title on
-//   a blue pill, the blue headers on HEADER_PILL_PAINT ones; the "Blue text" alternative's toggle was
-//   dropped on 2026-12-08), with SUBHEADERS under some headers. Drawn at ABSTRACT_SIZE: the rows spread out until the plot has
-//   that aspect ratio, then it's scaled to fit.
+//   (receptors into their family, ligands into their modality). The title and the classification-level
+//   headers sit on tinted pills (the title on a HEADER_PILL_BLUE one, the headers on HEADER_PILL_PAINT
+//   ones), with SUBHEADERS under some headers. Drawn at ABSTRACT_SIZE: the rows spread out until the
+//   plot has that aspect ratio, then it's scaled to fit.
 //
-// "Unified" (key "figure1", the manuscript's Figure 1; "Detailed overview" until 2026-12-09): one integrated, mirrored tree. Left: GPCR superfamily -> class -> family -> receptors
-// (FIGURE1's and FIGURE1_EXTRA's receptors; classes without any stay unexpanded; FIGURE1_HIDDEN_CLASSES
-// left out). Right, mirrored:
-// physiological ligands -> modality (low level) -> GPCR ligandome, the root at the far right. Straight
-// dotted lines join each receptor to its ligand (FIGURE1_EXTRA's have none). Always in SIDE_PAINT: the
+// "Unified" (key "figure1", called Figure 1 below): one integrated, mirrored tree. Left: GPCR
+// superfamily -> class -> family -> receptors (FIGURE1's receptors; classes without any stay
+// unexpanded; FIGURE1_HIDDEN_CLASSES left out). Right, mirrored: physiological ligands -> modality (low
+// level) -> GPCR ligandome, the root at the far right. Straight dotted lines join each receptor to its
+// ligand. Always in SIDE_PAINT: the
 // homology-based levels green (superfamily, classes, HOMOLOGY_FAMILY_CLASSES' families), the
 // ligand-based ones purple (every other family, the receptors and the whole right tree), with
 // UNCOLORED_FAMILY_CLASSES' families and UNCOLORED_RECEPTOR_CLASSES' receptors white; the two bases
@@ -31,20 +31,19 @@
 // class, or sensory family of a non-sensory class, carries a light grey tag with its sense (SENSES,
 // or the class's SENSE_OVERRIDES) under its pill, keyed by SENSE_KEY over the GPCR ligandome root.
 //
-// "Side-by-side" (key "side", user 2026-12-09): the abstract's trees in a 2x2 grid, two rows of trees
-// ("bands", see render), each row with its own headers, without the title or detail lines (user,
-// 2026-12-09), and with SIDE_TOP_LINES over the headers (user, 2026-12-10):
+// "Side-by-side" (key "side"): the abstract's trees and a sense tree in a 2x2 grid, two rows of trees
+// ("bands", see render), each row with its own headers and SIDE_TOP_LINES over them, without the title
+// or detail lines:
 //   top:    1) homology tree | sense tree (buildSense: GPCR superfamily -> sense -> class -> receptor
 //           family)
 //   bottom: 2) physiological-ligand tree | 3) modality tree
-// Both rows start at the left margin. (Lining up the receptor-family columns of trees 1 and 2, and
-// detail lines per row, were tried on 2026-12-09 and dropped by the user.)
+// Both rows start at the left margin. Its "Colours" toggle draws the pills and links in their column's
+// header colours.
 //
-// Deliberately self-contained (no tree.js): it reads the JSON the page embeds (#rfRowsJson,
-// #ligandTypeRowsJson, and #classesRowsJson and #abstractSenseRowsJson, which are there for these
-// figures only) and the /allgpcrs table rows. To remove it: delete this file, the three "GRAPHICAL
-// ABSTRACT" blocks in classification/templates/classification/Classification.html and the one in
-// Classification.get_context_data (classification/views.py, with ABSTRACT_NON_HUMAN_CLASS_KEYS).
+// Self-contained (no tree.js). Data: the JSON the page embeds (#rfRowsJson, #ligandTypeRowsJson, and for
+// these figures #classesRowsJson and #abstractSenseRowsJson, the latter SENSE_TABLE_DATA in
+// classification/views.py, as the Sense tab's table and trees) and the /allgpcrs table rows, fetched
+// from the tab pane's data-receptors-url. What the figures show is set by the tunables below.
 (function (window, document) {
   "use strict";
 
@@ -58,9 +57,8 @@
   const EXPANDED_CLASSES = ["B2", "O1", "O2"];  // classes shown with their receptor families
   const MAX_FAMILIES = 6;                       // pills per expanded class, the last one ELLIPSIS if there are more
   // Non-human classes drawn in this tree only (not in the DB or the page's Classes table), each right
-  // after the class `after` (code), as a bare class pill "code (name)". The codes are ranges, en dash
-  // (user, 2026-12-09). `sense`: their sense in the side-by-side's sense tree (the Sense table lists
-  // "N", and O1/O2 only).
+  // after the class `after` (code), as a bare class pill "code (name)". The codes are ranges, en dash.
+  // `sense`: their sense in the side-by-side's sense tree (the Sense table lists "N", and O1/O2 only).
   const ABSTRACT_EXTRA_CLASSES = [
     { after: "L", code: "N1–4", name: "Nematode chemoreceptors", sense: "Chemosensing" },
     { after: "O2", code: "O3–8", name: "Olfactory", sense: "Olfaction" },
@@ -86,9 +84,9 @@
   // Abstract, 3) modality tree: 1-2 representative physiological ligands per low-level modality, keyed
   // by the exact term (en dash), 15 in all so the tree has as many rows as tree 1's families. Principal
   // ligands of the receptors carrying that term (curated statuses in ligand_physiological_status,
-  // 2026-12-04), except heparan sulfate (ADGRG1/ADGRA2), which isn't in GPCRdb's ligand data. Dropped
-  // on 2026-12-04 to shrink the tree, if any should come back: GLP-1, FSH, chondroitin sulfate, Zn2+,
-  // H+ (GPR4/65/68/132), levodopa, anandamide, adrenaline, melatonin. A term left out is drawn without
+  // 2026-12-04), except heparan sulfate (ADGRG1/ADGRA2), which isn't in GPCRdb's ligand data. Other
+  // candidates, left out to keep the tree short: GLP-1, FSH, chondroitin sulfate, Zn2+, H+
+  // (GPR4/65/68/132), levodopa, anandamide, adrenaline, melatonin. A term left out is drawn without
   // ligands.
   const REPRESENTATIVE_LIGANDS = {
     "Peptide": ["angiotensin II", "oxytocin"],
@@ -99,7 +97,7 @@
     "Small mol – Monoamine": ["serotonin", "dopamine"],
     "Small mol – Monoatomic ion": ["Ca<sup>2+</sup>"],
     "Small mol – Other": ["adenosine", "ATP"],
-    "Unknown": ["Unknown"],  // the modality was "Orphan" until 2026-12-08
+    "Unknown": ["Unknown"],
   };
   // Low-level modalities moved to the top of their high-level group (otherwise the page's table order).
   const LOW_FIRST = ["Small mol – Monoatomic ion"];
@@ -111,8 +109,8 @@
   // within the page's class order. A ligand listed for several receptors is drawn once. Chondroitin
   // sulfate (ADGRE2) and CD55 (ADGRE5) are from the literature, not GPCRdb's ligand data; odorants,
   // the tastants and chemoattractants stand for their receptors' many ligands. The opsins' "photons" is set
-  // by hand too (the ligand table has no physiological ligand for any opsin); it replaced
-  // 11-cis-retinal, their chromophore (user, 2026-12-07). Its modality is the opsins' DB chemotype.
+  // by hand too (the ligand table has no physiological ligand for any opsin). Its modality is the
+  // opsins' DB chemotype.
   // The opsins are Class A's last family: their ligand's modality (Small mol – Other, mostly sensory
   // receptors further down) is drawn at the bottom, so that crosses the fewest dotted lines.
   const FIGURE1 = [
@@ -121,7 +119,7 @@
     ["HTR2A", "5-hydroxytryptamine", "Small mol – Monoamine"],
     ["S1PR1", "S1P", "Small mol – Lipid"],
     ["S1PR2", "S1P", "Small mol – Lipid"],
-    ["RHO", "photons", "Small mol – Other"],             // replaced the angiotensin receptors (user, 2026-12-07)
+    ["RHO", "photons", "Small mol – Other"],
     ["OPN1SW", "photons", "Small mol – Other"],
     ["GLP1R", "GLP-1", "Peptide"],
     ["GCGR", "glucagon", "Peptide"],
@@ -130,72 +128,64 @@
     ["CASR", "Ca<sup>2+</sup>", "Small mol – Monoatomic ion"],  // the family's only receptor
     ["GRM1", "L-glutamic acid", "Small mol – Amino acid"],
     ["GRM5", "L-glutamic acid", "Small mol – Amino acid"],
-    ["TAS1R2", "sweet/umami tastants", "Small mol – Other"],  // was "sugars", then "sweet and umami tastants" (user, 2026-12-07/08)
+    ["TAS1R2", "sweet/umami tastants", "Small mol – Other"],
     ["TAS1R3", "sweet/umami tastants", "Small mol – Other"],
     ["FZD1", "Wnt-5a", "Protein"],
     ["FZD2", "Wnt-5a", "Protein"],
-    ["GPR157", "unknown", "Unknown"],                     // Class G's only receptor; lowercase as the other labels (user, 2026-12-08)
+    ["GPR157", "unknown", "Unknown"],                     // Class G's only receptor; lowercase as the other labels
     ["GPR143", "levodopa", "Small mol – Amino acid"],    // Class L's only receptor
     ["OR51E1", "odorants", "Small mol – Other"],
     ["OR51E2", "odorants", "Small mol – Other"],
     ["OR1A1", "odorants", "Small mol – Other"],
     ["OR1A2", "odorants", "Small mol – Other"],
-    ["TAS2R14", "bitter tastants", "Small mol – Other"],          // was "bitter compounds" (user, 2026-12-07)
+    ["TAS2R14", "bitter tastants", "Small mol – Other"],
     ["TAS2R38", "bitter tastants", "Small mol – Other"],
-    ["VN1R1", "chemoattractants", "Small mol – Other"],  // was "pheromones" (user, 2026-12-08)
+    ["VN1R1", "chemoattractants", "Small mol – Other"],
     ["VN1R2", "chemoattractants", "Small mol – Other"],
   ];
   // Figure 1: classes of the page's Classes table left out, with their families and receptors, on top
-  // of HIDDEN_CLASSES (user, 2026-12-09).
+  // of HIDDEN_CLASSES.
   const FIGURE1_HIDDEN_CLASSES = ["D1", "D2", "E"];
-  // Figure 1: receptors not in the /allgpcrs table (it's human only): [class code, family, receptor
-  // label], drawn after that class's FIGURE1 families, without a ligand or dotted line (user,
-  // 2026-12-07). Empty since 2026-12-09: it held D1's STE2-like -> Ste2 and D2's STE3-like -> Ste3,
-  // which went with their classes (FIGURE1_HIDDEN_CLASSES).
-  const FIGURE1_EXTRA = [];
   // Figure 1: classes whose receptor families are homology-based (drawn green like the classes); every
-  // other family is ligand-based (purple, like the receptors) (user, 2026-12-07) ...
+  // other family is ligand-based (purple, like the receptors) ...
   const HOMOLOGY_FAMILY_CLASSES = ["B2", "O1", "O2"];
   // ... except these classes' families, and receptors, drawn uncoloured (UNCOLORED: white, outlined
-  // and linked in INK) (user, 2026-12-07; D1 and D2 dropped with their classes on 2026-12-09).
+  // and linked in INK).
   const UNCOLORED_FAMILY_CLASSES = ["T2"];
   const UNCOLORED_RECEPTOR_CLASSES = ["B2", "O1", "O2", "T2"];
   // Figure 1: lines above the column headers (its band's `topLines`, see render), each from the left
   // pill edge of column `fromColumn` to the right pill edge of column `toColumn` (keys), its label
-  // centred over it (the abstract's DETAIL_LINES turned upside down) (user, 2026-12-07; they replaced a
-  // colour legend). Rows (`row`, top down) TOP_LINE_STEP apart: both lines span the families, so the
-  // ligand-based one is a row lower (its label clears the homology-based line sideways, so that's all
-  // the room it needs). Each line and its label in its `side`'s SIDE_PAINT stroke, the label bold in
-  // TOP_LINE_FONT_SIZE (the figure's topLineFont), but not in capitals (user, 2026-12-08).
+  // centred over it (the abstract's DETAIL_LINES turned upside down). Rows (`row`, top down)
+  // TOP_LINE_STEP apart: both lines span the families, so the ligand-based one is a row lower (its label
+  // clears the homology-based line sideways, so that's all the room it needs). Each line and its label
+  // in its `side`'s SIDE_PAINT stroke, the label bold in TOP_LINE_FONT_SIZE (the figure's topLineFont),
+  // but not in capitals.
   const FIGURE1_TOP_LINES = [
     { row: 0, fromColumn: "class", toColumn: "family", side: "homology", label: "Homology-based classification" },
     { row: 1, fromColumn: "family", toColumn: "modality", side: "ligand", label: "Physiological ligand-based classification" },
   ];
-  // Figure 1: an illustrative dashed arrow between two solid bars with end ticks, "|---->|" (user,
-  // 2026-12-09). The bars sit ARROW_BAR_GAP under the plot's lowest pill, one under column `from` and
+  // Figure 1: an illustrative dashed arrow between two solid bars with end ticks, "|---->|". The bars
+  // sit ARROW_BAR_GAP under the plot's lowest pill, one under column `from` and
   // one under column `to` (keys). Each is as wide as the straight bottom edge of its column's pills
   // (without their rounded ends) and has LINE_TICK ends, like the top lines. The arrow runs from the
   // `from` bar down to BOTTOM_ARROW_GAP under the plot, along the bottom, and up into the `to` bar. Its
   // label sits over the bottom stretch. Bars, arrow and label are in `side`'s SIDE_PAINT stroke, with
-  // the top lines' line width and bold TOP_LINE_FONT_SIZE label. History: on 2026-12-07 it ran from
-  // under the Small mol – Other pill to under VN1R2; on 2026-12-09 it went to a solid bar under the
-  // modality pills, then to dashed bars under MODALITY and RECEPTOR FAMILY, then to these.
+  // the top lines' line width and bold TOP_LINE_FONT_SIZE label.
   const FIGURE1_BOTTOM_ARROW = {
     from: "modality",
     to: "receptors",
     side: "ligand",
-    label: "Modality classification also applies to receptors",  // was "Modality applies also to receptors" (user, 2026-12-09)
+    label: "Modality classification also applies to receptors",
   };
   // Figure 1's key to the sense tags, as the GPCR ligandome column's header: a blank white pill as wide
-  // as the column with a sense tag reading SENSE_KEY (in the headers' font, on their baseline) (user,
-  // 2026-12-07).
+  // as the column with a sense tag reading SENSE_KEY (in the headers' font, on their baseline).
   const SENSE_KEY = "SENSE";
   // Figure 1: the senses tagged, as the table rows' `sense` spells them ("Non-sensory" and "Unknown"
   // are left out). A class gets the tag if all its receptors share the sense (O1, O2, T2, V1), otherwise
   // a family of it does if all of the family's do (A's opsins, C's Taste 1).
   const SENSES = ["Olfaction", "Pheromone-sensing", "Sight", "Taste"];
   // Figure 1: a class's sense tag set by hand, by class code, in place of the one from its rows (V1's
-  // rows say "Pheromone-sensing") (user, 2026-12-09).
+  // rows say "Pheromone-sensing").
   const SENSE_OVERRIDES = { V1: "Chemosensing" };
 
   const SUPERFAMILY_ROOT = ["GPCR", "superfamily"];
@@ -206,29 +196,26 @@
   // column `toColumn`) (trees 0-2), with end ticks, its label centred under it (a line too short for its
   // label runs on to the right, see drawDetails). "Homology-based" starts at the classes,
   // not the superfamily root, as only the classes and families are homology-based; the superfamily's
-  // own basis, "Has 7TM & helix 8", is under the root (user, 2026-12-07). (The second row, "Applies to
-  // receptors" under trees 1+2 and "Applies to ligands and receptors" under tree 3, was removed on
-  // 2026-12-06.)
+  // own basis, "Has 7TM & helix 8", is under the root.
   const DETAIL_LINES = [
     // runOn: on to SECTION_GAP before "Homology-based", as far as that one is from "Physiological
-    // ligand-based" (user, 2026-12-09).
-    { row: 0, from: 0, fromColumn: "superfamily", to: 0, toColumn: "superfamily", runOn: true, label: "Has 7TM & helix 8" },  // was "7TM & helix 8" (user, 2026-12-09)
+    // ligand-based".
+    { row: 0, from: 0, fromColumn: "superfamily", to: 0, toColumn: "superfamily", runOn: true, label: "Has 7TM & helix 8" },
     { row: 0, from: 0, fromColumn: "class", to: 0, label: "Homology-based" },
     { row: 0, from: 1, to: 2, label: "Physiological ligand-based" },
   ];
-  // Side-by-side: the sense tree's first sense (then SENSE_TABLE_DATA's order, which ends with its
-  // trees-only "Unknown" -> G since 2026-12-10).
+  // Side-by-side: the sense tree's first sense (then SENSE_TABLE_DATA's order).
   const NON_SENSORY = "Non-sensory";
   // Side-by-side sense tree: text added after a class pill's descriptor where the class sits under a
   // sense (not where it's repeated for a family), by sense and class code: the receptors of A and C
-  // that other senses take (Opsin (sight), Taste 1, V2) (user, 2026-12-10).
+  // that other senses take (Opsin (sight), Taste 1, V2).
   const SENSE_TREE_CLASS_NOTES = {
     "Non-sensory": { A: "(excl. Opsins)", C: "(excl. T1 & V2)" },
   };
   // Side-by-side: lines with end ticks over the headers, one list per row of trees (top, bottom), as
   // Figure 1's top lines but spanning trees as DETAIL_LINES do (`from`/`to`: trees of the row, 0-1;
   // `fromColumn`/`toColumn`), in INK and DETAIL_FONT_SIZE like the abstract's (the figure's
-  // topLineFont) (user, 2026-12-10). Each starts where the abstract's does: "Homology-based" at the
+  // topLineFont). Each starts where the abstract's does: "Homology-based" at the
   // classes, "Sense-based" at the senses (both past their GPCR superfamily root), "Physiological
   // ligand-based" across both its trees.
   const SIDE_TOP_LINES = [
@@ -240,22 +227,20 @@
       { row: 0, from: 0, to: 1, label: "Physiological ligand-based" },
     ],
   ];
-  // The abstract's title, and the column headers by column key (the roots have none): all in capitals;
-  // in the abstract the classification levels ("blue") are in HEADER_BLUE (or on pills, see
-  // HEADER_PILL_BLUE) and the things classified (receptors, ligands) in INK, in Figure 1 all of them in
-  // INK (the figure's blueHeaders).
+  // The abstract's title, and the column headers by column key (the roots have none): all in capitals,
+  // in INK. In the figures with header pills (headerPills) the title and the classification levels
+  // (`level`) sit on pills (see HEADER_PILL_PAINT); the things classified (receptors, ligands) never do.
   const TITLE = "GPCR CLASSIFICATION";
   const HEADERS = {
-    class: { text: "CLASS", blue: true },
-    family: { text: "RECEPTOR FAMILY", blue: true },
-    modality: { text: "MODALITY", blue: true },
+    class: { text: "CLASS", level: true },
+    family: { text: "RECEPTOR FAMILY", level: true },
+    modality: { text: "MODALITY", level: true },
     receptors: { text: "RECEPTORS" },
     ligands: { text: "PHYSIOLOGICAL LIGANDS" },
-    sense: { text: "SENSE", blue: true },  // the side-by-side's sense tree; its pill HEADER_PILL_BLUE, as none is in HEADER_PILL_PAINT
+    sense: { text: "SENSE", level: true },  // the side-by-side's sense tree; its pill HEADER_PILL_BLUE, as none is in HEADER_PILL_PAINT
   };
   // The abstract's subheaders, each under its column's header (and pill) in the labels' FONT_SIZE,
-  // italic, INK: per tree (0-2, and 3 the side-by-side's sense tree), by column key (user, 2026-12-07;
-  // tree 3's 2026-12-09).
+  // italic, INK: per tree (0-2, and 3 the side-by-side's sense tree), by column key.
   const SUBHEADERS = [
     { class: "Sensory", family: "Sensory" },
     { family: "Non-sensory" },
@@ -290,12 +275,11 @@
   const DOT_WIDTH = 2;          // px, Figure 1's dotted lines: round dots this wide ...
   const DOT_SPACING = 6;        // ... this far apart (centre to centre)
 
-  const INK = "#000";           // pill outlines and labels, links, dotted lines, black headers, detail lines
+  const INK = "#000";           // pill outlines and labels, links, dotted lines, headers, detail lines
   const PILL_FILL = "#fff";
-  const HEADER_BLUE = "#22508e";  // the title and the classification-level headers (the class blue of the figures page)
-  // The abstract's header pills (headerPills), the text INK: the title on a pill outlined in
-  // HEADER_PILL_BLUE (brighter than HEADER_BLUE) and filled with HEADER_TINT of it (the rest white); a
-  // blue header on a pill in HEADER_PILL_PAINT (user, 2026-12-07).
+  // Header pills (headerPills), the text INK: the title on a pill outlined in HEADER_PILL_BLUE and
+  // filled with HEADER_TINT of it (the rest white); a classification-level header on a pill in
+  // HEADER_PILL_PAINT.
   const HEADER_PILL_BLUE = "#2f7ed8";
   const HEADER_TINT = 0.25;
   const HEADER_PAD_X = 10;      // px, header pill padding around the text
@@ -312,7 +296,7 @@
   const UNCOLORED = "none";     // a node `side` with no SIDE_PAINT: white pill, INK outline and links
   // The abstract's header pills by column key: CLASS green and MODALITY purple, as in Figure 1, and
   // RECEPTOR FAMILY (both trees) a colour of its own, the dark orange and light tint of ColorBrewer's
-  // PuOr (the sister palette of PRGn, made to go with the same purple) (user, 2026-12-07).
+  // PuOr (the sister palette of PRGn, made to go with the same purple).
   const HEADER_PILL_PAINT = {
     class: SIDE_PAINT.homology,
     family: { stroke: "#b35806", fill: "#fee0b6" },
@@ -322,7 +306,7 @@
   const SUBHEADER_ROOM = 18;    // px more from the headers down to the first row, with subheaders
   // Figure 1's sense tags: a SENSE_FILL pill (label size and padding as the other pills) outlined like
   // its host, right-aligned under it and overlapping its bottom edge by SENSE_TUCK px, drawn over the
-  // host's pill but under its label, so the two read as one (user, 2026-12-07). At 0 the tag's top
+  // host's pill but under its label, so the two read as one. At 0 the tag's top
   // outline lies on the host's bottom outline; 4 let it cut through the host label's descenders (the
   // "p" of "pleiotropic"). The very light grey sets them apart from the white (uncoloured) pills.
   const SENSE_TUCK = 2;
@@ -332,11 +316,11 @@
   const TOP_LINE_STEP = 8;      // ... between two rows of lines ...
   const TOP_HEADER_GAP = 24;    // ... and from the lowest line down to the headers' baseline (HEADER_PILL_ROOM more with header pills)
   const TOP_LINE_FONT_SIZE = 17;  // px, their labels (bold; 2 px over the headers', which are in capitals)
-  const LINE_TICK = 4;          // px, Figure 1's top lines and bottom bars and the abstract's DETAIL_LINES: their end ticks reach this far above and below the line (user, 2026-12-09)
+  const LINE_TICK = 4;          // px, the top lines, Figure 1's bottom bars and the abstract's DETAIL_LINES: their end ticks reach this far above and below the line
   const BOTTOM_ARROW_GAP = 40;  // px, Figure 1's bottom arrow: from the lowest pill down to its bottom stretch (room for its label under the bars)
   const ARROW_BAR_GAP = 6;      // px from the lowest pill down to its two bars
   const ARROW_HEAD = 10;        // px, its arrowhead's length (and 0.9 of that wide)
-  const ARROW_CORNER = 24;      // px, radius of its rounded corners, like the trees' curved links (0: square corners; user, 2026-12-09)
+  const ARROW_CORNER = 24;      // px, radius of its rounded corners, like the trees' curved links (0: square corners)
   const CORNER_K = 0.55;        // a rounded corner's cubic control points, as a share of its radius (0.55: about a quarter circle)
   const ARROW_DASH = [8, 5];    // its dashes (dash, gap), stretched a little so both ends are whole dashes
   const DETAIL_TOP = 34;        // px from the plot's lowest pill down to the first row of lines
@@ -348,7 +332,7 @@
 
   const PNG_SCALE = 4;
   // The abstract's size, [width, height] in px: the journal's graphical-abstract size (at least 1328 x
-  // 531, or larger in proportion; user, 2026-12-07). The SVG is this size, the PNG PNG_SCALE times it.
+  // 531, or larger in proportion). The SVG is this size, the PNG PNG_SCALE times it.
   const ABSTRACT_SIZE = [1328, 531];
 
   const SVG_NS = "http://www.w3.org/2000/svg";
@@ -508,7 +492,7 @@
     const root = s.add(0, SUPERFAMILY_ROOT, { root: true });
     const familyGroups = [];
     homologyClasses().forEach(function (cls) {
-      // Code left-aligned, descriptor centred, without parentheses (drawSplitLabel; user, 2026-12-09).
+      // Code left-aligned, descriptor centred, without parentheses (drawSplitLabel).
       const classNode = s.add(1, [classLabel(cls)], { split: [cls.code, cls.name] });
       s.link(root, classNode);
       root.centreOn.push(classNode);
@@ -524,14 +508,13 @@
     return s;
   }
 
-  // Side-by-side, top right: GPCR superfamily -> sense -> classes -> receptor family (user, 2026-12-10;
-  // until then the senses were the right-most column, gathering their classes), from the page's
-  // SENSE_TABLE_DATA (#abstractSenseRowsJson, its trees-only rows included): NON_SENSORY first, then its
-  // order. One group of rows per sense: its classes, of tree 1's (homologyClasses) in that order (a
-  // class code in the sense's `classes`, or an ABSTRACT_EXTRA_CLASSES `sense` naming it;
-  // SENSE_TREE_CLASS_NOTES after their descriptor); then, for each of its `families`, that family's
-  // class pill again (A and C appear more than once; user, 2026-12-09) with the family's pill on its
-  // row. A class no sense names, and a sense with nothing to draw, are left out.
+  // Side-by-side, top right: GPCR superfamily -> sense -> classes -> receptor family, from the page's
+  // SENSE_TABLE_DATA (#abstractSenseRowsJson): NON_SENSORY first, then its order. One group of rows per
+  // sense: its classes, of tree 1's (homologyClasses) in that order (a class code in the sense's
+  // `classes`, or an ABSTRACT_EXTRA_CLASSES `sense` naming it; SENSE_TREE_CLASS_NOTES after their
+  // descriptor); then, for each of its `families`, that family's class pill again (A and C appear more
+  // than once) with the family's pill on its row. A class no sense names, and a sense with nothing to
+  // draw, are left out.
   function buildSense() {
     const s = makeSection(3, ["superfamily", "sense", "class", "family"]);
     const classes = homologyClasses();
@@ -725,9 +708,8 @@
       if (row.gene_name && !rowByGene[row.gene_name]) rowByGene[row.gene_name] = row;
     });
 
-    // Class code -> its families ({name, entries: [{label, ligand, low}]}), in FIGURE1 then
-    // FIGURE1_EXTRA order. Family names repeat across classes ("Orphan receptors"), so they're only
-    // ever looked up within a class.
+    // Class code -> its families ({name, entries: [{label, ligand, low}]}), in FIGURE1 order. Family
+    // names repeat across classes ("Orphan receptors"), so they're only ever looked up within a class.
     const familiesByCode = {};
     function addEntry(code, familyName, entry) {
       const families = familiesByCode[code] = familiesByCode[code] || [];
@@ -744,16 +726,13 @@
       addEntry(classCodeFromName(row.receptor_class), row.receptor_family,
         { label: receptorLabel(row), ligand: entry[1], low: entry[2] });
     });
-    FIGURE1_EXTRA.forEach(function (extra) {
-      addEntry(extra[0], extra[1], { label: extra[2], ligand: null, low: null });
-    });
 
     // Left tree.
     const superfamily = s.add(0, SUPERFAMILY_ROOT, { root: true });
     const leftGroups = [];
     const receptors = [];  // receptor nodes, top to bottom
     shownClasses(FIGURE1_HIDDEN_CLASSES).forEach(function (cls) {
-      // Code left-aligned, descriptor centred, as in the abstract (drawSplitLabel; user, 2026-12-09).
+      // Code left-aligned, descriptor centred, as in the abstract (drawSplitLabel).
       const classNode = s.add(1, [classLabel(cls)], {
         split: [cls.code, cls.name],
         sense: SENSE_OVERRIDES[cls.code] || senseOf(cls.code),
@@ -792,8 +771,7 @@
       group.forEach(function (n) { n.pos = pos; pos += 1; });
     });
 
-    // Right tree: ligands (each once) grouped by modality; receptors without one (FIGURE1_EXTRA) have
-    // no dotted line.
+    // Right tree: ligands (each once) grouped by modality; a receptor without one has no dotted line.
     const ligands = [];
     const ligandByLabel = {};
     receptors.forEach(function (receptor) {
@@ -844,7 +822,7 @@
   }
 
   // ---------- Labels ----------
-  // Copied from tree.js's custom_decodeHtmlEntities (kept separate so this file can be deleted alone).
+  // As tree.js's custom_decodeHtmlEntities (a copy, as this file doesn't load tree.js's helpers).
   function decodeEntities(text) {
     return String(text || "").replace(/&[A-Za-z0-9#]+;/g, function (entity) {
       const el = document.createElement("textarea");
@@ -916,7 +894,7 @@
     n.height = n.bb.height + 2 * PAD_Y;
   }
 
-  // A one-line label in two parts (both figures' classes, user 2026-12-09): the code left-aligned in
+  // A one-line label in two parts (the class pills): the code left-aligned in
   // the pill, the descriptor centred between the column's widest code and the pill's right edge.
   // Measures both (codeWidth, descWidth); the pill is centred on the node (bb.x 0), and its width
   // (labelWidth) is set by render once the column's widest code is known (splitWidth).
@@ -1038,7 +1016,7 @@
       .style("stroke-width", PILL_STROKE + "px");
   }
 
-  // A bold, centred text (placed later): a column header ({text, blue}) or the title; returns its
+  // A bold, centred text (placed later): a column header ({text, level}) or the title; returns its
   // selection, its pill's paint ({fill, stroke}, or null for none; drawn by drawHeadingPill once
   // placed) and its width (the pill's, if it has one).
   function drawHeading(parent, text, color, size, cls, pillPaint) {
@@ -1150,8 +1128,7 @@
   // of tree `from`'s column `fromColumn` (by key; its first column if unset) to the right pill edge of
   // tree `to`'s column `toColumn` (its last if unset). With `overHeaders` (the top lines, which sit
   // right over the headers), an end column's header (or header pill) wider than its pills sets that
-  // end instead (user, 2026-12-10: the side-by-side's RECEPTOR FAMILY pills stuck out past the ticks).
-  // Null if a tree is missing.
+  // end instead, so no header pill sticks out past the line's ticks. Null if a tree is missing.
   function lineSpan(sections, line, overHeaders) {
     const from = sections[line.from || 0];
     const to = sections[line.to === undefined ? line.from || 0 : line.to];
@@ -1169,9 +1146,9 @@
   // ("sections") side by side, left to right, with its own headers and rows, its `topLines` (as
   // FIGURE1_TOP_LINES or SIDE_TOP_LINES, trees counted within the band; none if unset) over its headers
   // and its `details` (lines as DETAIL_LINES, likewise) under it; the bands stacked top to bottom,
-  // BAND_GAP apart. `opts`: svgId, title (drawn over the first band's headers if set), blueHeaders
-  // (classification-level headers in HEADER_BLUE, else INK), headerPills (the title and the blue headers
-  // on pills, see HEADER_PILL_BLUE), sideColors (pills and links in their node's or column's SIDE_PAINT),
+  // BAND_GAP apart. `opts`: svgId, title (drawn over the first band's headers if set), headerPills (the
+  // title and the classification-level headers on pills, see HEADER_PILL_PAINT), sideColors (pills and
+  // links in their node's or column's SIDE_PAINT),
   // headerColors (pills and links in their column's header pill paint, as sideColors; the
   // side-by-side's toggle),
   // size ([width, height]: the SVG's size, the rows spread out to fill its aspect ratio (one band only);
@@ -1216,11 +1193,10 @@
         s.nodes.forEach(function (n) { drawLabel(gNodes, n, s.index); });
         s.columns.forEach(function (col) {
           col.width = 0;
-          // A blue header: HEADER_BLUE text, or with headerPills INK text on a pill (headerPaint).
-          const blue = !!(col.header && col.header.blue && opts.blueHeaders);
+          // A classification-level header gets a pill with headerPills (headerPaint).
+          const pill = !!(col.header && col.header.level && opts.headerPills);
           col.headerEl = col.header
-            ? drawHeading(gHeaders, col.header.text, blue && !opts.headerPills ? HEADER_BLUE : INK,
-              HEADER_FONT_SIZE, "ga_header", blue && opts.headerPills ? headerPaint(col) : null)
+            ? drawHeading(gHeaders, col.header.text, INK, HEADER_FONT_SIZE, "ga_header", pill ? headerPaint(col) : null)
             : null;
           const sub = col.headerEl && opts.subheaders && (opts.subheaders[s.index] || {})[col.key];
           col.subEl = sub ? drawSubheading(gHeaders, sub) : null;
@@ -1365,8 +1341,8 @@
       });
     });
     if (opts.title) {
-      const title = drawHeading(gHeaders, opts.title, opts.headerPills ? INK : HEADER_BLUE, TITLE_FONT_SIZE,
-        "ga_title", opts.headerPills ? headerPaint(null) : null);
+      const title = drawHeading(gHeaders, opts.title, INK, TITLE_FONT_SIZE, "ga_title",
+        opts.headerPills ? headerPaint(null) : null);
       title.el.attr("x", (MARGIN.left + rightEnd) / 2).attr("y", titleY);
       if (title.pill) drawHeadingPill(title);
     }
@@ -1589,8 +1565,8 @@
   // and its label centred under it. A line with `runOn` runs on to the right up to SECTION_GAP (the
   // gap between two trees, so between two lines that end at them) before the next line of its row. A
   // line still shorter than its label plus DETAIL_LABEL_PAD either side runs on until the label fits
-  // (user, 2026-12-09: "Has 7TM & helix 8" stuck out of the superfamily root's line). Returns the new
-  // bottom (under the lowest label).
+  // (as "Has 7TM & helix 8" under the narrow superfamily root). Returns the new bottom (under the
+  // lowest label).
   function drawDetails(g, sections, plotBottom, lines) {
     let bottom = plotBottom;
     const placed = [];
@@ -1617,17 +1593,14 @@
 
   // ---------- Figures ----------
   // One entry per sub-tab (data-ga-figure in the template): its plot div, SVG id, export file name
-  // (after the sub-tab's name since 2026-12-09; were classification_overview and detailed_overview),
-  // render options and parts (`build`: its bands, see render). The abstract always has its headers on
-  // pills (headerPills; false would draw them as blue text, no longer offered since 2026-12-08). Figure 1
-  // is always in colour (its "Black" option was dropped on 2026-12-07).
+  // (after the sub-tab's name), render options and parts (`build`: its bands, see render). Figure 1 is
+  // always in colour, its headers in plain INK text.
   const FIGURES = {
     abstract: {
       host: "ga_plot_abstract",
       svgId: "ga_svg_abstract",
       file: "graphical_abstract",
       title: TITLE,
-      blueHeaders: true,
       headerPills: true,
       size: ABSTRACT_SIZE,
       subheaders: SUBHEADERS,
@@ -1640,7 +1613,6 @@
       svgId: "ga_svg_figure1",
       file: "unified",
       title: "",
-      blueHeaders: false,
       sideColors: true,
       topLineFont: { bold: true, size: TOP_LINE_FONT_SIZE },
       bottomArrow: FIGURE1_BOTTOM_ARROW,
@@ -1648,15 +1620,14 @@
       build: function (rows) { return [{ sections: [buildFigure1(rows)], topLines: FIGURE1_TOP_LINES }]; },
     },
     // The abstract's trees and the sense tree in a 2x2 grid, at the plot's own size, without the title
-    // or detail lines (user, 2026-12-09), with SIDE_TOP_LINES over each row's headers (user, 2026-12-10).
-    // headerColors is set by the sub-tab's "Colours" toggle (data-ga-colors; off on load), and the
-    // downloads are then named file + "_header_colours".
+    // or detail lines, with SIDE_TOP_LINES over each row's headers. headerColors is set by the sub-tab's
+    // "Colours" toggle (data-ga-colors; off on load), and the downloads are then named file +
+    // "_header_colours".
     side: {
       host: "ga_plot_side",
       svgId: "ga_svg_side",
       file: "side_by_side",
       title: "",
-      blueHeaders: true,
       headerPills: true,
       subheaders: SUBHEADERS,
       topLineFont: { size: DETAIL_FONT_SIZE },
@@ -1687,7 +1658,7 @@
 
   function showFigure(key) {
     const figure = FIGURES[key];
-    const pane = document.getElementById("tab-graphical-abstract");
+    const pane = document.getElementById("tab-all-categories");
     const host = figure && document.getElementById(figure.host);
     if (!pane || !host) return;
     loadReceptorRows(pane).then(function (rows) {
@@ -1700,23 +1671,21 @@
 
   // The figure of the active sub-tab.
   function showActive() {
-    const link = $("#tab-graphical-abstract .nav-pills li.active a[data-ga-figure]");
+    const link = $("#tab-all-categories .nav-pills li.active a[data-ga-figure]");
     showFigure(link.attr("data-ga-figure") || "abstract");
   }
 
   // ---------- Wiring ----------
   $(function () {
-    // getBBox needs a visible pane, so (re)draw whenever the tab or a sub-tab is shown. It's the page's
-    // first tab ("All categories"), so open it on load (done here rather than with class="active" in the
-    // template, so deleting this file leaves the page's own first tab active again).
-    const tabLink = $('a[href="#tab-graphical-abstract"]');
-    tabLink.on("shown.bs.tab", showActive);
-    $('#tab-graphical-abstract .nav-pills a[data-toggle="tab"]').on("shown.bs.tab", function () {
+    // getBBox needs a visible pane, so (re)draw whenever the tab or a sub-tab is shown, and now: the
+    // tab is the page's first and is active on load (class="active" in the template).
+    $('a[href="#tab-all-categories"]').on("shown.bs.tab", showActive);
+    $('#tab-all-categories .nav-pills a[data-toggle="tab"]').on("shown.bs.tab", function () {
       showFigure($(this).attr("data-ga-figure"));
     });
-    tabLink.tab("show");
+    showActive();
 
-    $("#tab-graphical-abstract").on("click", "button[data-ga-download]", function () {
+    $("#tab-all-categories").on("click", "button[data-ga-download]", function () {
       const figure = FIGURES[$(this).attr("data-ga-figure")];
       const svg = figure && document.getElementById(figure.svgId);
       if (!svg || !window.GPCRomeSvgExport) return;
@@ -1728,9 +1697,9 @@
       }
     });
 
-    // A figure's "Colours" toggle (user, 2026-12-10, the side-by-side's): "on" draws its pills and
-    // links in their column's header colours (render's headerColors).
-    $("#tab-graphical-abstract").on("click", "button[data-ga-colors]", function () {
+    // A figure's "Colours" toggle (the side-by-side's): "on" draws its pills and links in their
+    // column's header colours (render's headerColors).
+    $("#tab-all-categories").on("click", "button[data-ga-colors]", function () {
       const key = $(this).attr("data-ga-figure");
       if (!FIGURES[key]) return;
       FIGURES[key].headerColors = $(this).attr("data-ga-colors") === "on";

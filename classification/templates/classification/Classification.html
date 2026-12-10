@@ -78,10 +78,8 @@
   {% endif %}
 
   <ul class="nav nav-tabs" role="tablist">
-    {# === GRAPHICAL ABSTRACT (temporary; remove with static/home/js/classification/graphical_abstract.js, which also opens this tab on load) === #}
-    <li><a href="#tab-graphical-abstract" data-toggle="tab">All categories</a></li>
-    {# === /GRAPHICAL ABSTRACT === #}
-    <li class="active"><a href="#tab-classes" data-toggle="tab">GPCR classes</a></li>
+    <li class="active"><a href="#tab-all-categories" data-toggle="tab">All categories</a></li>
+    <li><a href="#tab-classes" data-toggle="tab">GPCR classes</a></li>
     <li><a href="#tab-families" data-toggle="tab">Receptor families</a></li>
     <li><a href="#tab-ligand" data-toggle="tab">Modality</a></li>
     <li><a href="#tab-sense" data-toggle="tab">Sense</a></li>
@@ -91,7 +89,7 @@
 
     <!-- ========== 1) CLASSES (static tables behind Human / Non-human pills; Classification.HUMAN_ and
          NON_HUMAN_CLASSES_TABLE_DATA) ========== -->
-    <div role="tabpanel" class="tab-pane active" id="tab-classes">
+    <div role="tabpanel" class="tab-pane" id="tab-classes">
       <div class="row class-wrapper">
         <div class="col-sm-10 col-sm-offset-1">
 
@@ -287,9 +285,10 @@
       </div>
     </div>
 
-    {# === GRAPHICAL ABSTRACT (temporary; remove with static/home/js/classification/graphical_abstract.js) === #}
-    <div role="tabpanel" class="tab-pane" id="tab-graphical-abstract" data-receptors-url="{% url 'gpcr_list_table_cached' %}">
-      {# The figure's classes ({code, name}; see Classification.ABSTRACT_NON_HUMAN_CLASS_KEYS) #}
+    <!-- ========== ALL CATEGORIES (the first tab: Graphical abstract / Unified / Side-by-side figure sub-tabs,
+         drawn by static/home/js/classification/all_categories.js) ========== -->
+    <div role="tabpanel" class="tab-pane active" id="tab-all-categories" data-receptors-url="{% url 'gpcr_list_table_cached' %}">
+      {# The figures' classes ({code, name}; see Classification.ABSTRACT_NON_HUMAN_CLASS_KEYS) #}
       <script type="application/json" id="classesRowsJson">{{ abstract_classes_rows|safe }}</script>
       {# The side-by-side figure's sense tree (Classification.SENSE_TABLE_DATA) #}
       <script type="application/json" id="abstractSenseRowsJson">{{ abstract_sense_rows|safe }}</script>
@@ -359,7 +358,6 @@
         </div>
       </div>
     </div>
-    {# === /GRAPHICAL ABSTRACT === #}
 
   </div><!-- /.tab-content -->
 </div><!-- /.container -->
@@ -674,9 +672,8 @@
 <script src="{% static 'home/js/gpcrome_svg_export.js' %}"></script>
 <script src="{% static 'home/js/classification/tree.js' %}"></script>
 <script src="{% static 'home/js/classification/levels_terms_chemotype_dots.js' %}"></script>
-{# === GRAPHICAL ABSTRACT (temporary; remove with static/home/js/classification/graphical_abstract.js) === #}
-<script src="{% static 'home/js/classification/graphical_abstract.js' %}"></script>
-{# === /GRAPHICAL ABSTRACT === #}
+{# All categories tab figures #}
+<script src="{% static 'home/js/classification/all_categories.js' %}"></script>
 <script type="application/json" id="plTreeControlsJson">{{ pl_tree_controls|default:"{}"|safe }}</script>
 <script>
   // All tree tabs share the one tree pane: move #levels_tree_content into `host`, then point

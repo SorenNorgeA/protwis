@@ -97,7 +97,7 @@
       <div class="dropdown-menu" style="min-width: 160px;">
         <button id="ssDownloadSvgBtn" type="button" class="btn btn-primary btn-block">SVG</button>
         <button id="ssDownloadPngBtn" type="button" class="btn btn-primary btn-block">PNG</button>
-        <!-- TEMPORARY: 400x450 plot-only SVG export (handler: downloadSlimSvg). Remove after use. -->
+        <!-- 400x450 plot-only SVG export (handler: downloadSlimSvg). -->
         <button id="ssDownloadSvgSlimBtn" type="button" class="btn btn-primary btn-block">SVG (slim)</button>
       </div>
     </div>
@@ -753,7 +753,7 @@ $(function () {
   const legendEl    = document.getElementById('ss-legend-body');
   const downloadPngBtn = document.getElementById('ssDownloadPngBtn');
   const downloadSvgBtn = document.getElementById('ssDownloadSvgBtn');
-  const downloadSvgSlimBtn = document.getElementById('ssDownloadSvgSlimBtn'); // TEMPORARY
+  const downloadSvgSlimBtn = document.getElementById('ssDownloadSvgSlimBtn');
   // const downloadBtn = document.getElementById('download-btn');   // NEW (temporarily disabled)
   const hoverPanelEl = document.createElement('div');
   hoverPanelEl.className = 'ss-hover-panel';
@@ -2687,8 +2687,7 @@ $(function () {
     }
   }
 
-  // TEMPORARY: "SVG (slim)" -- the plot alone (no legend) squeezed onto a 400x450 canvas.
-  // Remove together with #ssDownloadSvgSlimBtn after use.
+  // "SVG (slim)" (#ssDownloadSvgSlimBtn): the plot alone (no legend) squeezed onto a 400x450 canvas.
   async function downloadSlimSvg() {
     if (!plotDiv || !plotDiv.data || !plotDiv.data.length) {
       alert('No plot to download yet.');
@@ -2976,7 +2975,7 @@ $(function () {
 
   if (downloadPngBtn) downloadPngBtn.addEventListener('click', () => downloadComposite('png'));
   if (downloadSvgBtn) downloadSvgBtn.addEventListener('click', () => downloadComposite('svg'));
-  if (downloadSvgSlimBtn) downloadSvgSlimBtn.addEventListener('click', downloadSlimSvg); // TEMPORARY
+  if (downloadSvgSlimBtn) downloadSvgSlimBtn.addEventListener('click', downloadSlimSvg);
 
   async function loadData() {
     try {

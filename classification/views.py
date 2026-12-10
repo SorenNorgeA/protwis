@@ -36,7 +36,7 @@ class ClassificationVisualizationMixin:
     # The DB's two ligand-type levels: modality = the high level of ClassificationV2 ("Modality category"),
     # chemotype = the low level ("Small mol – Lipid", "Peptide", ...). The pages show only the low level, under the
     # name "Modality" (since 2026-12-07); the high-level groups below are still used internally (the receptor
-    # family catalog's orphan split, the graphical abstract's ordering). The legacy "... receptors" labels (old
+    # family catalog's orphan split, the All categories figures' ordering). The legacy "... receptors" labels (old
     # Classification.xlsx) are still mapped onto these groups.
     MODALITY_GROUP_LABELS = [
         "Polypeptide",
@@ -1095,10 +1095,9 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
          "species": "", "sensory_function": "", "reference": ""},
     ]
 
-    # === GRAPHICAL ABSTRACT (temporary; remove with static/home/js/classification/graphical_abstract.js) ===
-    # The figure draws one class pill per row of #classesRowsJson ({code, name}, in class order). It was made with
-    # the human classes plus these non-human ones; it draws N1–4 and O3–8 itself (its ABSTRACT_EXTRA_CLASSES) and
-    # has no D3-10.
+    # All categories tab (static/home/js/classification/all_categories.js): its figures draw one class pill per row
+    # of #classesRowsJson ({code, name}, in class order): the human classes plus these non-human ones. The JS draws
+    # N1–4 and O3–8 itself (its ABSTRACT_EXTRA_CLASSES) and has no D3-10.
     ABSTRACT_NON_HUMAN_CLASS_KEYS = ("D1", "D2", "E")
 
     # Modality (the DB chemotype) -> the classes it occurs in: built from the database
@@ -1112,17 +1111,16 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
         "Small mol – Other": ["E", "(V2)"],
     }
 
-    # Sense -> what mediates it (curated, user 2026-12-09), the one source of the Sense tab's table
-    # (_sense_table_rows) and tree (Classification_tree._sense_tree_plot). "classes": whole classes that
-    # mediate the sense (the tree's ring-2 pills); "families": receptor families that do, each with its
-    # text in the table, its name in the tree (the DB family name, as in the Receptor families table) and
-    # its class code (the leaf's dot). "span": the table shows this text in one cell across both "Mediated
-    # by" columns instead of the lists; the tree still draws the row's classes. "in_table": False: a row the
-    # trees draw but the table leaves out.
+    # Sense -> what mediates it (curated), the one source of the Sense tab's table (_sense_table_rows) and trees
+    # (Classification_tree._sense_tree_plot), and of the All categories tab's sense tree (abstract_sense_rows).
+    # "classes": whole classes that mediate the sense (the trees' class pills); "families": receptor families
+    # that do, each with its text in the table, its name in the trees (the DB family name, as in the Receptor
+    # families table) and its class code (the leaf's dot). "span": the table shows this text in one cell across
+    # both "Mediated by" columns instead of the lists; the trees still draw the row's classes.
     SENSE_TABLE_DATA = [
         # V2 is a Class C receptor family for now: an analysis in the coming weeks decides whether it becomes its
         # own class "V2" (user, 2026-12-09). If it does, change its "class" here. Its tree name is spelled out
-        # like the other families' (user, 2026-12-10; it was "V2").
+        # like the other families'.
         {"sense": "Chemosensing", "classes": ["E", "N", "V1"],
          "families": [{"table": "V2", "tree": "Vomeronasal 2 receptors", "class": "C"}]},
         {"sense": "Olfaction", "classes": ["O1", "O2"], "families": []},
@@ -1134,9 +1132,8 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
                        "class": "A"}]},
         {"sense": "Non-sensory", "span": "All other classes and receptor families",
          "classes": ["A", "B1", "B2", "C", "F", "L"], "families": []},
-        # Class G (GPR157) under its own "Unknown" sense in the trees, not under Non-sensory (user, 2026-12-10).
-        # Trees only, as asked: the table has no Unknown row.
-        {"sense": "Unknown", "classes": ["G"], "families": [], "in_table": False},
+        # Class G (GPR157): its sense is not known, so it has its own "Unknown" row, not Non-sensory.
+        {"sense": "Unknown", "classes": ["G"], "families": []},
     ]
 
 
@@ -1188,16 +1185,15 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
         # Serialize to JSON strings for template (using |safe filter)
         ctx["classes_human_rows"] = json.dumps(human_classes)
         ctx["classes_non_human_rows"] = json.dumps(non_human_classes)
-        # === GRAPHICAL ABSTRACT (temporary; see ABSTRACT_NON_HUMAN_CLASS_KEYS) ===
+        # All categories tab: the figures' classes (see ABSTRACT_NON_HUMAN_CLASS_KEYS) and the side-by-side
+        # figure's sense tree (sense -> classes / receptor families, as the Sense table).
         ctx["abstract_classes_rows"] = json.dumps(sorted(
             [{"code": row["code"], "name": row["name"]} for row in human_classes]
             + [{"code": row["code"], "name": row["name"]} for row in non_human_classes
                if row["code"] in self.ABSTRACT_NON_HUMAN_CLASS_KEYS],
             key=lambda row: class_code_sort_key(row["code"]),
         ))
-        # The side-by-side figure's sense tree (sense -> classes / receptor families, as the Sense table).
         ctx["abstract_sense_rows"] = json.dumps(self.SENSE_TABLE_DATA)
-        # === /GRAPHICAL ABSTRACT ===
         ctx["ligand_type_rows"] = json.dumps(modality_rows)
         ctx["sense_rows"] = json.dumps(self._sense_table_rows())
         ctx["rf_rows"] = json.dumps(rf_rows)
@@ -1216,12 +1212,9 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
 
     def _sense_table_rows(self):
         """Rows of the Sense table, from SENSE_TABLE_DATA: {sense, classes: "E, N, V1" or "-", families}. A "span"
-        row carries its text in `classes` and span=True; the template merges it across both columns. Entries with
-        in_table False (trees only) are left out."""
+        row carries its text in `classes` and span=True; the template merges it across both columns."""
         rows = []
         for entry in self.SENSE_TABLE_DATA:
-            if entry.get("in_table") is False:
-                continue
             if entry.get("span"):
                 rows.append({"sense": entry["sense"], "classes": entry["span"], "families": "", "span": True})
                 continue
@@ -1239,9 +1232,9 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
         listed in `class_order` (class codes; one not in it goes last). Ordered by _modality_sort_key
         (alphabetical, Unknown last), like the trees.
 
-        ligand_group is not shown on the page: only the temporary graphical abstract (graphical_abstract.js, abstract
-        tree 3) reads it, to order its modalities by group. In this row order its groups still come out as
-        Polypeptide, Polysaccharide, Small molecule, Unknown, so that figure is unchanged."""
+        ligand_group is not shown on the page: only the All categories figures (all_categories.js, the modality
+        tree) read it, to order their modalities by group. In this row order the groups come out as Polypeptide,
+        Polysaccharide, Small molecule, Unknown."""
         def class_sort_key(token):
             key = token.strip("()")
             return (class_order.index(key) if key in class_order else len(class_order), token)
@@ -1630,9 +1623,9 @@ class Classification_tree(ClassificationVisualizationMixin):
         return ctx
 
     def _sense_tree_plot(self, senses, classes_as_leaves=False):
-        """The Sense tab's trees. `senses`: Classification.SENSE_TABLE_DATA, its trees-only rows (Unknown -> G)
-        included. Both are ladder trees since 2026-12-10 (meta layout "ladder", tree.js custom_draw_ladder; user:
-        like the graphical abstract's), with a "Sense" root pill, Non-sensory first, then the table's order.
+        """The Sense tab's trees. `senses`: Classification.SENSE_TABLE_DATA. Both are ladder trees (meta layout
+        "ladder", tree.js custom_draw_ladder, like the All categories figures' trees), with a "Sense" root pill,
+        Non-sensory first, then the table's order.
 
         Default ("Senses", user 2026-12-09): Sense -> each sense -> the classes that mediate it ("Class E", ...; the
         "Class" prefix since 2026-12-10), as class-colored pills in the third column -> the receptor families that
