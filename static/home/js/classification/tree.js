@@ -496,13 +496,6 @@ function custom_draw_tree(data, options, stacked_meta, centerLabel) {
             });
     }
 
-    // Optional page-specific leaf decoration (options.decorateLeaves, wired in renderCurrent from
-    // meta.leafDecorator). Runs once labels and pills exist and before the bounding-box padding,
-    // so the SVG grows to fit whatever it draws.
-    if (typeof options.decorateLeaves === "function") {
-        options.decorateLeaves(node.filter(function (d) { return d.depth === options.depth; }), options);
-    }
-
     // Center badge removed (no middle label/pill).
 
     function applyCircularBoundingBoxPadding() {
@@ -2077,15 +2070,14 @@ function renderLeafDotLegend(svgId, entries, options, style) {
 }
 
 // ---------- Ladder layout (meta.layout "ladder") ----------
-// The Levels & terms Sense trees, drawn like the All categories figures' trees (all_categories.js):
-// one column of pills per depth, left to right, every pill in a column as wide as the column's widest;
-// the leaves LADDER.rowPitch apart in tree order, LADDER.groupGap rows more between two depth-1
-// subtrees, every other node centred on its first and last child; links as horizontal cubic curves from
-// pill edge to pill edge, each in its child's colour. The root's pill reads meta.rootLabel (without one,
-// no root pill and no links from the root). A `hidden` node has no pill: the link into it ends at its
-// column's left edge, and the one out of it runs on straight to its child, on the child's row. A leaf
-// with a dotColor (meta.leafDots) has its class dot in its pill, before the label; meta.legendClassKeys
-// get a dot + code legend (title meta.leafDotLegend.title) in the bottom-left corner, under the root.
+// The Levels & terms Sense and Modality trees, drawn like the All categories figures' trees
+// (all_categories.js): one column of pills per depth, left to right, every pill in a column as wide as
+// the column's widest; the leaves LADDER.rowPitch apart in tree order (LADDER.groupGap rows more
+// between two depth-1 subtrees, in trees deeper than one level), every other node centred on its first
+// and last child; links as horizontal cubic curves from pill edge to pill edge, each in its child's
+// colour. The root's pill reads meta.rootLabel (without one, no root pill and no links from the root).
+// meta.leafDecorator names a page script's ClassificationTreeDecorators entry whose ladder(svg, layout,
+// meta, options) draws extras (e.g. the Modality tree's class matrix); the SVG then grows to fit them.
 // The Leaf color toggle (options.leafPills) off draws every pill and link in LADDER.ink.
 const LADDER = {
     fontSize: 13,      // px, labels
@@ -2100,7 +2092,6 @@ const LADDER = {
     groupGap: 0.6,     // rows, extra between two depth-1 subtrees
     columnGap: 55,     // px from one column's pills to the next one's
     margin: 20,
-    dotGap: 5,         // px from a dot to its label
     ink: "#000",
 };
 
@@ -2124,7 +2115,7 @@ function custom_draw_ladder(data, options, meta) {
     })(data, 0, null);
     const maxDepth = nodes.reduce(function (max, n) { return Math.max(max, n._depth); }, 0);
     function pillLess(n) {
-        return !!n.hidden || (n._depth === 0 && !rootLabel);
+        return n._depth === 0 && !rootLabel;
     }
     function colorOf(n) {
         return colored ? (n.color || L.ink) : L.ink;
@@ -2152,13 +2143,10 @@ function custom_draw_ladder(data, options, meta) {
             .style("fill", "#111")
             .text(isRoot ? rootLabel : n.name);
         const bb = text.node().getBBox();
-        const isLeaf = !(n.children && n.children.length);
         n._g = g;
-        n._text = text;
         n._bb = bb;
-        n._dot = (options.leafDots && isLeaf && n.dotColor) ? 2 * LEAF_DOT_R + L.dotGap : 0;
         n._h = bb.height + 2 * L.padY;
-        columnWidth[n._depth] = Math.max(columnWidth[n._depth] || 0, bb.width + n._dot + 2 * L.padX);
+        columnWidth[n._depth] = Math.max(columnWidth[n._depth] || 0, bb.width + 2 * L.padX);
         pillH = Math.max(pillH, n._h);
     });
 
@@ -2171,14 +2159,14 @@ function custom_draw_ladder(data, options, meta) {
     }
     const width = Math.ceil(columnLeft[maxDepth] + (columnWidth[maxDepth] || 0) + L.margin);
 
-    // 3) Rows: the leaves in order, groupGap more where a new depth-1 subtree starts; every other node
-    // midway between its first and last child.
+    // 3) Rows: the leaves in order, groupGap more where a new depth-1 subtree starts (not in a one-level
+    // tree, where every leaf is its own subtree); every other node midway between its first and last child.
     let pos = 0;
     let lastBranch = null;
     leaves.forEach(function (n) {
         let branch = n;
         while (branch._parent && branch._parent._parent) branch = branch._parent;
-        if (lastBranch && branch !== lastBranch) pos += L.groupGap;
+        if (lastBranch && branch !== lastBranch && maxDepth > 1) pos += L.groupGap;
         lastBranch = branch;
         n._row = pos;
         pos += 1;
@@ -2195,7 +2183,7 @@ function custom_draw_ladder(data, options, meta) {
     nodes.forEach(function (n) { n._y = top + n._row * L.rowPitch; });
     const bottom = top + (leaves.length ? leaves[leaves.length - 1]._row : 0) * L.rowPitch + pillH / 2;
 
-    // 4) Pills, each centred on its column (a pill-less node: both edges at its column's left edge).
+    // 4) Pills, each centred on its column (the pill-less root: both edges at its column's left edge).
     nodes.forEach(function (n) {
         const left = columnLeft[n._depth];
         if (pillLess(n)) {
@@ -2217,18 +2205,6 @@ function custom_draw_ladder(data, options, meta) {
             .style("fill", "#fff")
             .style("stroke", colorOf(n))
             .style("stroke-width", (n._depth === 0 ? L.rootStroke : L.stroke) + "px");
-        if (n._dot) {
-            // The dot and the label centred together.
-            const start = -(n._dot + n._bb.width) / 2;
-            n._g.append("circle")
-                .attr("cx", start + LEAF_DOT_R)
-                .attr("cy", n._bb.y + n._bb.height / 2)
-                .attr("r", LEAF_DOT_R)
-                .style("fill", n.dotColor)
-                .style("stroke", "#000")
-                .style("stroke-width", "0.8px");
-            n._text.attr("x", start + n._dot + n._bb.width / 2);
-        }
     });
 
     // 5) Links, parent's right edge to child's left edge, in the child's colour.
@@ -2244,47 +2220,33 @@ function custom_draw_ladder(data, options, meta) {
             .style("stroke-width", L.linkWidth + "px");
     });
 
-    // 6) The class-dot legend, bottom left (under the root), its bottom on the last row's pill bottom.
-    const legendKeys = (meta && meta.legendClassKeys) || [];
-    if (options.leafDots && legendKeys.length) {
-        const g = svg.append("g").attr("class", "leaf-dot-legend");
-        const rowH = 0.8 * L.rowPitch;
-        let y = 0;
-        const label = function (textX, text, bold) {
-            g.append("text")
-                .attr("x", textX)
-                .attr("y", y)
-                .attr("dy", "0.35em")
-                .style("font-family", fontFamily)
-                .style("font-size", L.fontSize + "px")
-                .style("font-weight", bold ? "bold" : "normal")
-                .style("fill", "#111")
-                .text(text);
+    // 6) Page-specific extras (meta.leafDecorator), then the size: the plot's own, or with extras the
+    // box around everything drawn plus the margin (width/height equal to the viewBox's, for the exports).
+    const decorator = (meta && meta.leafDecorator)
+        ? (window.ClassificationTreeDecorators || {})[meta.leafDecorator] : null;
+    let box = { x: 0, y: 0, width: width, height: Math.ceil(bottom + L.margin) };
+    if (decorator && typeof decorator.ladder === "function") {
+        decorator.ladder(svg, {
+            leaves: leaves,
+            top: top,
+            rowPitch: L.rowPitch,
+            pillH: pillH,
+            fontFamily: fontFamily,
+            fontSize: L.fontSize,
+        }, meta, options);
+        const bb = svg.node().getBBox();
+        const x0 = Math.floor(Math.min(0, bb.x - L.margin));
+        const y0 = Math.floor(Math.min(0, bb.y - L.margin));
+        box = {
+            x: x0,
+            y: y0,
+            width: Math.ceil(Math.max(width, bb.x + bb.width + L.margin)) - x0,
+            height: Math.ceil(Math.max(box.height, bb.y + bb.height + L.margin)) - y0,
         };
-        const title = (meta.leafDotLegend || {}).title;
-        if (title) {
-            label(0, title, true);
-            y += rowH;
-        }
-        classLegendEntries(legendKeys, true).forEach(function (entry) {
-            g.append("circle")
-                .attr("cx", LEAF_DOT_R)
-                .attr("cy", y)
-                .attr("r", LEAF_DOT_R)
-                .style("fill", entry.color)
-                .style("stroke", "#000")
-                .style("stroke-width", "0.8px");
-            label(2 * LEAF_DOT_R + L.dotGap, entry.label, false);
-            y += rowH;
-        });
-        const bb = g.node().getBBox();
-        g.attr("transform", "translate(" + (L.margin - bb.x) + "," + (bottom - bb.y - bb.height) + ")");
     }
-
-    const height = Math.ceil(bottom + L.margin);
-    svg.attr("width", width)
-        .attr("height", height)
-        .attr("viewBox", "0 0 " + width + " " + height);
+    svg.attr("width", box.width)
+        .attr("height", box.height)
+        .attr("viewBox", [box.x, box.y, box.width, box.height].join(" "));
 }
 
 // Set when a render was requested while the plot sat in a hidden tab (getBBox() is all zeros
@@ -2359,14 +2321,6 @@ function renderCurrent() {
             }
             n.children.forEach(walk);
         })(tree_data);
-    }
-
-    // Page-specific decoration: meta.leafDecorator names an entry a page script registered in
-    // window.ClassificationTreeDecorators -- {leaves(leafNodes, options, meta) during the draw,
-    // afterRender(svgId, options, meta) once the SVG is finished}. Circular layout only.
-    const decorator = meta.leafDecorator ? (window.ClassificationTreeDecorators || {})[meta.leafDecorator] : null;
-    if (decorator && typeof decorator.leaves === "function") {
-        tree_options.decorateLeaves = function (leafNodes, opts) { decorator.leaves(leafNodes, opts, meta); };
     }
 
     const maxDepth = custom_get_max_depth(tree_data, 0);
@@ -2635,10 +2589,6 @@ function renderCurrent() {
             renderLeafDotLegend(containerId + "_svg", classLegendEntries(meta.legendClassKeys), tree_options,
                 legendStyle);
         }
-    }
-
-    if (decorator && typeof decorator.afterRender === "function" && layout === "Tree - Circular" && !isDualPlot) {
-        decorator.afterRender(containerId + "_svg", tree_options, meta);
     }
 
 }

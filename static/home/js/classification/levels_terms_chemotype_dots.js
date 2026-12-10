@@ -1,79 +1,62 @@
-// Stacked class dots for ONE plot only: Levels & terms -> "Modality" -> Tree
+// The class matrix of ONE plot only: Levels & terms -> "Modality" -> Tree
 // (/classification/levels_and_terms, plot LevelsTerms:Chemotypes, built by
-// Classification_tree.build_levels_terms_tree_context). Not a general "outer dots" feature of
-// the classification tree -- tree.js only knows it as a named leaf decorator
-// (meta.leafDecorator = "chemotypeClassDots"), and only Classification.html loads this file.
+// Classification_tree.build_levels_terms_tree_context). Not a general feature of the classification
+// tree: tree.js's ladder layout only knows it as a named decorator (meta.leafDecorator =
+// "chemotypeClassDots"), and only Classification.html loads this file.
 //
-// Each modality (DB chemotype) leaf gets one dot per class it's found in (leaf.classKeys, in class-table
-// order), packed outward right after its own label. The legend (meta.chemotypeClassDots) uses
-// tree.js's generic renderLeafDotLegend.
+// Right of the modality (DB chemotype) pills: one column per class (meta.chemotypeClassDots.columns, in
+// class-table order), headed by its code; each modality's row has a dot in the class's colour in the
+// column of every class it's found in (leaf.classKeys, the page's "Found in classes"). No legend: the
+// codes head the columns.
 (function (window) {
   "use strict";
 
   const { CLASS_COLORS } = window.ClassificationCore;
 
-  const DOT_R = 5;
-  const DOT_STEP = 2 * DOT_R + 2;   // center-to-center distance between a leaf's dots
-  const LABEL_GAP = 4;              // gap between the end of the label and the first dot
+  const DOT_R = 5;          // px, dot radius
+  const DOT_STROKE = 0.8;   // px, dot outline (black)
+  const MATRIX_GAP = 30;    // px from the modality pills' right edge to the first column's centre
+  const COL_STEP = 24;      // px between two columns' centres
+  const HEADER_GAP = 10;    // px from the column codes' baseline down to the first row's pill top
 
-  // How far out (radially, in the leaf node's rotated frame) the leaf's label ends. The label's
-  // own transform is rotate(180)... on the left half of the circle, so map its bbox through it.
-  function labelOuterEdge(textNode) {
-    let edge = 0;
-    if (!textNode) return edge;
-    let bb;
-    let m;
-    try {
-      bb = textNode.getBBox();
-      const consolidated = textNode.transform && textNode.transform.baseVal
-        ? textNode.transform.baseVal.consolidate()
-        : null;
-      m = consolidated ? consolidated.matrix : null;
-    } catch (err) {
-      return edge;
-    }
-    if (!bb || !isFinite(bb.x) || !isFinite(bb.width)) return edge;
-    [bb.x, bb.x + bb.width].forEach(function (x0) {
-      [bb.y, bb.y + bb.height].forEach(function (y0) {
-        const x = m ? (m.a * x0 + m.c * y0 + m.e) : x0;
-        if (isFinite(x)) edge = Math.max(edge, x);
-      });
+  // `layout` (from custom_draw_ladder): leaves (with _y, _right and classKeys), top (the first row's
+  // centre), pillH, fontFamily, fontSize. Drawn into the ladder's SVG, which then grows to fit.
+  function drawMatrix(svg, layout, meta) {
+    const columns = ((meta && meta.chemotypeClassDots) || {}).columns || [];
+    if (!columns.length || !layout.leaves.length) return;
+    const x0 = layout.leaves.reduce(function (max, n) { return Math.max(max, n._right || 0); }, 0) + MATRIX_GAP;
+    const g = svg.append("g").attr("class", "chemotype-class-matrix");
+
+    const headerY = layout.top - layout.pillH / 2 - HEADER_GAP;
+    columns.forEach(function (key, i) {
+      g.append("text")
+        .attr("class", "chemotype-class-code")
+        .attr("x", x0 + i * COL_STEP)
+        .attr("y", headerY)
+        .attr("text-anchor", "middle")
+        .style("font-family", layout.fontFamily)
+        .style("font-size", layout.fontSize + "px")
+        .style("font-weight", "bold")
+        .style("fill", "#111")
+        .text(key);
     });
-    return edge;
-  }
 
-  function drawLeafDots(leafNodes, options) {
-    // A leaf pill (Leaf color toggle) sticks out leafBoxPadX past the label: start after it.
-    const pillPadX = (options && options.leafPills)
-      ? ((options.leafBoxPadX !== undefined) ? options.leafBoxPadX : 4)
-      : 0;
-    leafNodes.each(function (d) {
-      const keys = d.classKeys || [];
-      if (!keys.length) return;
-      const g = d3.select(this);
-      const firstX = labelOuterEdge(g.select("text").node()) + pillPadX + LABEL_GAP + DOT_R;
-      keys.forEach(function (key, i) {
+    layout.leaves.forEach(function (leaf) {
+      (leaf.classKeys || []).forEach(function (key) {
+        const i = columns.indexOf(key);
+        if (i === -1) return;
         g.append("circle")
           .attr("class", "chemotype-class-dot")
-          .attr("cx", firstX + i * DOT_STEP)
+          .attr("cx", x0 + i * COL_STEP)
+          .attr("cy", leaf._y)
           .attr("r", DOT_R)
           .style("fill", CLASS_COLORS[key] || "#ccc")
-          .style("stroke", "black")
-          .style("stroke-width", 0.8);
+          .style("stroke", "#000")
+          .style("stroke-width", DOT_STROKE + "px");
       });
     });
-  }
-
-  function drawLegend(svgId, options, meta) {
-    const cfg = meta.chemotypeClassDots || {};
-    // Same text size as the leaf labels and same dot size as the leaf dots.
-    renderLeafDotLegend(svgId, classLegendEntries(cfg.legendClassKeys), options,
-      { fontSize: leafLabelFontSize(svgId), dotR: DOT_R });
   }
 
   window.ClassificationTreeDecorators = window.ClassificationTreeDecorators || {};
-  window.ClassificationTreeDecorators.chemotypeClassDots = {
-    leaves: drawLeafDots,
-    afterRender: drawLegend,
-  };
+  window.ClassificationTreeDecorators.chemotypeClassDots = { ladder: drawMatrix };
 })(window);

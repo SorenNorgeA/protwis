@@ -32,17 +32,19 @@
 // or the class's SENSE_OVERRIDES) under its pill, keyed by SENSE_KEY over the GPCR ligandome root.
 //
 // "Side-by-side" (key "side"): the abstract's trees and a sense tree in a 2x2 grid, two rows of trees
-// ("bands", see render), each row with its own headers and SIDE_TOP_LINES over them, without the title
-// or detail lines:
+// ("bands", see render), each row with its own headers (SIDE_SUBHEADERS under the two RECEPTOR FAMILY
+// headers only) and a caption centred under each tree (SIDE_CAPTIONS), without the title or detail
+// lines:
 //   top:    1) homology tree | sense tree (buildSense: GPCR superfamily -> sense -> class -> receptor
 //           family)
-//   bottom: 2) physiological-ligand tree | 3) modality tree
+//   bottom: 2) physiological-ligand tree | 3) modality tree, its columns swapped: GPCR ligandome ->
+//           modality -> physiological ligands
 // Both rows start at the left margin. Its "Colours" toggle draws the pills and links in their column's
 // header colours.
 //
 // Self-contained (no tree.js). Data: the JSON the page embeds (#rfRowsJson, #ligandTypeRowsJson, and for
 // these figures #classesRowsJson and #abstractSenseRowsJson, the latter SENSE_TABLE_DATA in
-// classification/views.py, as the Sense tab's table and trees) and the /allgpcrs table rows, fetched
+// classification/views.py, as the Sense tab's table and tree) and the /allgpcrs table rows, fetched
 // from the tab pane's data-receptors-url. What the figures show is set by the tunables below.
 (function (window, document) {
   "use strict";
@@ -204,28 +206,15 @@
     { row: 0, from: 0, fromColumn: "class", to: 0, label: "Homology-based" },
     { row: 0, from: 1, to: 2, label: "Physiological ligand-based" },
   ];
-  // Side-by-side: the sense tree's first sense (then SENSE_TABLE_DATA's order).
+  // Side-by-side: the sense tree's first sense (then SENSE_TABLE_DATA's order). The text added after a
+  // class pill's descriptor (where the class sits under a sense, not where it's repeated for a family)
+  // is the sense row's `class_notes` (by class code) in SENSE_TABLE_DATA, as in the Sense tab's tree.
   const NON_SENSORY = "Non-sensory";
-  // Side-by-side sense tree: text added after a class pill's descriptor where the class sits under a
-  // sense (not where it's repeated for a family), by sense and class code: the receptors of A and C
-  // that other senses take (Opsin (sight), Taste 1, V2).
-  const SENSE_TREE_CLASS_NOTES = {
-    "Non-sensory": { A: "(excl. Opsins)", C: "(excl. T1 & V2)" },
-  };
-  // Side-by-side: lines with end ticks over the headers, one list per row of trees (top, bottom), as
-  // Figure 1's top lines but spanning trees as DETAIL_LINES do (`from`/`to`: trees of the row, 0-1;
-  // `fromColumn`/`toColumn`), in INK and DETAIL_FONT_SIZE like the abstract's (the figure's
-  // topLineFont). Each starts where the abstract's does: "Homology-based" at the
-  // classes, "Sense-based" at the senses (both past their GPCR superfamily root), "Physiological
-  // ligand-based" across both its trees.
-  const SIDE_TOP_LINES = [
-    [
-      { row: 0, from: 0, fromColumn: "class", to: 0, label: "Homology-based" },
-      { row: 0, from: 1, fromColumn: "sense", to: 1, label: "Sense-based" },
-    ],
-    [
-      { row: 0, from: 0, to: 1, label: "Physiological ligand-based" },
-    ],
+  // Side-by-side: a caption centred under each tree (no line), one list per row of trees (top, bottom),
+  // left to right; in DETAIL_FONT_SIZE INK, CAPTION_DY under the row's lowest pill.
+  const SIDE_CAPTIONS = [
+    ["Homology-based classes and sensory receptor families", "Sense-based classification"],
+    ["Physiological ligand-based receptor names and families", "Modality classification of physiological ligands"],
   ];
   // The abstract's title, and the column headers by column key (the roots have none): all in capitals,
   // in INK. In the figures with header pills (headerPills) the title and the classification levels
@@ -239,13 +228,17 @@
     ligands: { text: "PHYSIOLOGICAL LIGANDS" },
     sense: { text: "SENSE", level: true },  // the side-by-side's sense tree; its pill HEADER_PILL_BLUE, as none is in HEADER_PILL_PAINT
   };
-  // The abstract's subheaders, each under its column's header (and pill) in the labels' FONT_SIZE,
-  // italic, INK: per tree (0-2, and 3 the side-by-side's sense tree), by column key.
+  // Subheaders, each under its column's header (and pill) in the labels' FONT_SIZE, italic, INK: per
+  // tree (0-2 the abstract's trees), by column key. The abstract's ...
   const SUBHEADERS = [
     { class: "Sensory", family: "Sensory" },
     { family: "Non-sensory" },
     { modality: "Non-sensory" },
-    { class: "Sensory", family: "Sensory" },
+  ];
+  // ... and the side-by-side's: only the RECEPTOR FAMILY columns of trees 1 and 2 (top and bottom left).
+  const SIDE_SUBHEADERS = [
+    { family: "Sensory" },
+    { family: "Non-sensory" },
   ];
 
   const FONT = "'Palatino Linotype', Georgia, 'Times New Roman', serif";  // same stack as tree.js
@@ -260,7 +253,7 @@
   const COLUMN_GAP = 55;        // px from one column's widest pill to the next one's
   const DOT_GAP = 180;          // px, Figure 1: from the receptors' pills to the ligands' (the dotted lines)
   const SECTION_GAP = 20;       // px between two trees' pills (headers stay HEADER_MIN_GAP apart)
-  const BAND_GAP = 60;          // px, side-by-side: from a row of trees' bottom (its lowest pill, or its detail lines' labels if any) down to the next row's headers' baseline
+  const BAND_GAP = 60;          // px, side-by-side: from a row of trees' bottom (its lowest pill, or its captions or detail lines' labels if any) down to the next row's headers' baseline
   const HEADER_MIN_GAP = 16;    // px, least room between neighbouring column headers (a header may overhang its pills)
   const HEADER_GAP = 34;        // px from a header's baseline down to its first row's centre
   const TITLE_GAP = 38;         // px from the title's baseline down to the headers' baseline
@@ -312,7 +305,7 @@
   const SENSE_TUCK = 2;
   const SENSE_FILL = "#f0f0f0";
 
-  const TOP_LINE_DY = 9;        // px, the top lines (Figure 1's, the side-by-side's; and Figure 1's bottom arrow): from a label's baseline down to its line ...
+  const TOP_LINE_DY = 9;        // px, Figure 1's top lines (and its bottom arrow): from a label's baseline down to its line ...
   const TOP_LINE_STEP = 8;      // ... between two rows of lines ...
   const TOP_HEADER_GAP = 24;    // ... and from the lowest line down to the headers' baseline (HEADER_PILL_ROOM more with header pills)
   const TOP_LINE_FONT_SIZE = 17;  // px, their labels (bold; 2 px over the headers', which are in capitals)
@@ -329,6 +322,7 @@
   const DETAIL_LABEL_PAD = 6;   // px, least room from a label's end to its line's end (the line runs on to the right if need be)
   const DETAIL_FONT_SIZE = 14;
   const DETAIL_LINE_WIDTH = 2;
+  const CAPTION_DY = 26;        // px, the side-by-side's captions: from a row's lowest pill down to their baseline
 
   const PNG_SCALE = 4;
   // The abstract's size, [width, height] in px: the journal's graphical-abstract size (at least 1328 x
@@ -511,7 +505,7 @@
   // Side-by-side, top right: GPCR superfamily -> sense -> classes -> receptor family, from the page's
   // SENSE_TABLE_DATA (#abstractSenseRowsJson): NON_SENSORY first, then its order. One group of rows per
   // sense: its classes, of tree 1's (homologyClasses) in that order (a class code in the sense's
-  // `classes`, or an ABSTRACT_EXTRA_CLASSES `sense` naming it; SENSE_TREE_CLASS_NOTES after their
+  // `classes`, or an ABSTRACT_EXTRA_CLASSES `sense` naming it; the sense's `class_notes` after their
   // descriptor); then, for each of its `families`, that family's class pill again (A and C appear more
   // than once) with the family's pill on its row. A class no sense names, and a sense with nothing to
   // draw, are left out.
@@ -536,7 +530,7 @@
       s.link(root, senseNode);
       root.centreOn.push(senseNode);
       const group = [];
-      // `note` (optional): SENSE_TREE_CLASS_NOTES' text after the descriptor.
+      // `note` (optional): the sense's class_notes text after the descriptor.
       function addClass(cls, note) {
         // Code left-aligned, descriptor centred, as in tree 1 (drawSplitLabel).
         const name = note ? cls.name + " " + note : cls.name;
@@ -546,7 +540,7 @@
         group.push(classNode);
         return classNode;
       }
-      const notes = SENSE_TREE_CLASS_NOTES[row.sense] || {};
+      const notes = row.class_notes || {};
       own.forEach(function (cls) { addClass(cls, notes[cls.code]); });
       viaFamily.forEach(function (entry) {
         const classNode = addClass(entry.cls);
@@ -602,9 +596,12 @@
   }
 
   // Abstract 3) GPCR ligandome -> REPRESENTATIVE_LIGANDS -> low-level modality, in the page's Modality
-  // table order (grouped by high-level modality, LOW_FIRST first in their group).
-  function buildModality() {
-    const s = makeSection(2, ["ligandome", "ligands", "modality"]);
+  // table order (grouped by high-level modality, LOW_FIRST first in their group): the ligands gather
+  // into their modality. With `modalityFirst` (the side-by-side) the two columns swap: GPCR ligandome ->
+  // modality -> its ligands, a plain tree. Either way the ligands are the rows (a modality without
+  // ligands is a row of its own).
+  function buildModality(modalityFirst) {
+    const s = makeSection(2, modalityFirst ? ["ligandome", "modality", "ligands"] : ["ligandome", "ligands", "modality"]);
     const groups = [];
     const groupByName = {};
     readJson("ligandTypeRowsJson").forEach(function (row) {
@@ -621,12 +618,20 @@
       const lows = group.lows.filter(function (low) { return LOW_FIRST.indexOf(low) !== -1; })
         .concat(group.lows.filter(function (low) { return LOW_FIRST.indexOf(low) === -1; }));
       lows.forEach(function (lowName) {
-        const low = s.add(2, [lowName]);
+        const low = s.add(modalityFirst ? 1 : 2, [lowName]);
+        if (modalityFirst) {
+          s.link(root, low);
+          root.centreOn.push(low);
+        }
         (REPRESENTATIVE_LIGANDS[lowName] || []).forEach(function (label) {
-          const ligand = s.add(1, [label]);
-          s.link(root, ligand);
-          s.link(ligand, low);
-          root.centreOn.push(ligand);
+          const ligand = s.add(modalityFirst ? 2 : 1, [label]);
+          if (modalityFirst) {
+            s.link(low, ligand);
+          } else {
+            s.link(root, ligand);
+            s.link(ligand, low);
+            root.centreOn.push(ligand);
+          }
           low.centreOn.push(ligand);
           rows.push(ligand);
         });
@@ -1142,11 +1147,12 @@
   }
 
   // ---------- Render ----------
-  // Draw `bands` into `host` as one SVG: each band ({sections, topLines, details}) a row of trees
-  // ("sections") side by side, left to right, with its own headers and rows, its `topLines` (as
-  // FIGURE1_TOP_LINES or SIDE_TOP_LINES, trees counted within the band; none if unset) over its headers
-  // and its `details` (lines as DETAIL_LINES, likewise) under it; the bands stacked top to bottom,
-  // BAND_GAP apart. `opts`: svgId, title (drawn over the first band's headers if set), headerPills (the
+  // Draw `bands` into `host` as one SVG: each band ({sections, topLines, details, captions}) a row of
+  // trees ("sections") side by side, left to right, with its own headers and rows, its `topLines` (as
+  // FIGURE1_TOP_LINES, trees counted within the band; none if unset) over its headers, and under it its
+  // `details` (lines as DETAIL_LINES, likewise) or its `captions` (one text per tree, as SIDE_CAPTIONS;
+  // not combined with details or bottomArrow); the bands stacked top to bottom, BAND_GAP apart.
+  // `opts`: svgId, title (drawn over the first band's headers if set), headerPills (the
   // title and the classification-level headers on pills, see HEADER_PILL_PAINT), sideColors (pills and
   // links in their node's or column's SIDE_PAINT),
   // headerColors (pills and links in their column's header pill paint, as sideColors; the
@@ -1261,7 +1267,7 @@
       const above = bands[b - 1];
       // The band's first baseline: its top lines' labels if it has any (no pill above them), else its
       // headers'.
-      band.topLabelY = above ? above.plotBottom + detailsDepth(above.details) + BAND_GAP
+      band.topLabelY = above ? above.plotBottom + detailsDepth(above.details) + captionsDepth(above) + BAND_GAP
         : opts.title ? titleY + TITLE_GAP + pillRoom
         : MARGIN.top + (band.topLines ? 0 : pillRoom);
       const topRows = (band.topLines || []).reduce(function (max, line) { return Math.max(max, line.row || 0); }, 0);
@@ -1279,7 +1285,7 @@
         // Every row is top + (a fixed share of) span, so the plot's height is a rising function of span.
         const nodes = [].concat.apply([], band.sections.map(function (s) { return s.nodes; }));
         const shares = nodes.map(function (n) { return (n.y - top) / span; });
-        const below = detailsDepth(band.details) + MARGIN.bottom;
+        const below = detailsDepth(band.details) + captionsDepth(band) + MARGIN.bottom;
         const heightAt = function (sp) {
           return nodes.reduce(function (h, n, i) { return Math.max(h, top + shares[i] * sp + n.bottomEdge); }, 0) + below;
         };
@@ -1402,6 +1408,17 @@
       const g = svg.append("g").attr("class", "ga_details");
       if (band === last) bottom = drawDetails(g, band.sections, bottom, band.details);
       else drawDetails(g, band.sections, band.plotBottom, band.details);
+    });
+    // Each band's captions, one centred under each of its trees (on its pills' and headers' span, see
+    // lineSpan), CAPTION_DY under the band's lowest pill.
+    bands.forEach(function (band) {
+      if (!band.captions) return;
+      const g = svg.append("g").attr("class", "ga_captions");
+      band.captions.forEach(function (caption, i) {
+        const span = caption && lineSpan(band.sections, { from: i, to: i }, true);
+        if (span) drawLineLabel(g, (span.x1 + span.x2) / 2, band.plotBottom + CAPTION_DY, caption);
+      });
+      if (band === last) bottom = Math.max(bottom, band.plotBottom + captionsDepth(band));
     });
 
     // 8) Size (used by the exports) + viewBox (lets the page CSS shrink it to fit): the plot's own,
@@ -1560,6 +1577,12 @@
     return rows < 0 ? 0 : DETAIL_TOP + rows * DETAIL_STEP + DETAIL_LABEL_DY + 0.3 * DETAIL_FONT_SIZE;
   }
 
+  // The room a band's captions (band.captions; none if unset) take under its lowest pill, down to
+  // their descenders.
+  function captionsDepth(band) {
+    return band.captions ? CAPTION_DY + 0.3 * DETAIL_FONT_SIZE : 0;
+  }
+
   // Detail `lines` (DETAIL_LINES) below `plotBottom`, `from`/`to` counting `sections`: each from the left pill edge of tree `from` (or of its column
   // `fromColumn`) to the right pill edge of tree `to` (or of its column `toColumn`), with LINE_TICK ends
   // and its label centred under it. A line with `runOn` runs on to the right up to SECTION_GAP (the
@@ -1619,22 +1642,21 @@
       senseKey: "ligandome",
       build: function (rows) { return [{ sections: [buildFigure1(rows)], topLines: FIGURE1_TOP_LINES }]; },
     },
-    // The abstract's trees and the sense tree in a 2x2 grid, at the plot's own size, without the title
-    // or detail lines, with SIDE_TOP_LINES over each row's headers. headerColors is set by the sub-tab's
-    // "Colours" toggle (data-ga-colors; off on load), and the downloads are then named file +
-    // "_header_colours".
+    // The abstract's trees (the modality tree with its two columns swapped) and the sense tree in a 2x2
+    // grid, at the plot's own size, without the title or detail lines, with SIDE_CAPTIONS under the
+    // trees. headerColors is set by the sub-tab's "Colours" toggle (data-ga-colors; off on load), and
+    // the downloads are then named file + "_header_colours".
     side: {
       host: "ga_plot_side",
       svgId: "ga_svg_side",
       file: "side_by_side",
       title: "",
       headerPills: true,
-      subheaders: SUBHEADERS,
-      topLineFont: { size: DETAIL_FONT_SIZE },
+      subheaders: SIDE_SUBHEADERS,
       build: function (rows) {
         return [
-          { sections: [buildHomology(), buildSense()], topLines: SIDE_TOP_LINES[0] },
-          { sections: [buildLigand(rows), buildModality()], topLines: SIDE_TOP_LINES[1] },
+          { sections: [buildHomology(), buildSense()], captions: SIDE_CAPTIONS[0] },
+          { sections: [buildLigand(rows), buildModality(true)], captions: SIDE_CAPTIONS[1] },
         ];
       },
     },

@@ -1111,12 +1111,13 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
         "Small mol – Other": ["E", "(V2)"],
     }
 
-    # Sense -> what mediates it (curated), the one source of the Sense tab's table (_sense_table_rows) and trees
-    # (Classification_tree._sense_tree_plot), and of the All categories tab's sense tree (abstract_sense_rows).
-    # "classes": whole classes that mediate the sense (the trees' class pills); "families": receptor families
-    # that do, each with its text in the table, its name in the trees (the DB family name, as in the Receptor
-    # families table) and its class code (the leaf's dot). "span": the table shows this text in one cell across
-    # both "Mediated by" columns instead of the lists; the trees still draw the row's classes.
+    # Sense -> what mediates it (curated), the one source of the Sense tab's table (_sense_table_rows) and tree
+    # (Classification_tree._sense_tree_plot), and of the All categories tab's sense tree (abstract_sense_rows);
+    # "the trees" below. "classes": whole classes that mediate the sense (the trees' class pills); "families":
+    # receptor families that do, each with its text in the table, its name in the trees (the DB family name, as
+    # in the Receptor families table) and its class code. "span": the table shows this text in one cell across
+    # both "Mediated by" columns instead of the lists; the trees still draw the row's classes. "class_notes":
+    # text the trees add after a class's pill label, by class code (not shown in the table).
     SENSE_TABLE_DATA = [
         # V2 is a Class C receptor family for now: an analysis in the coming weeks decides whether it becomes its
         # own class "V2" (user, 2026-12-09). If it does, change its "class" here. Its tree name is spelled out
@@ -1131,7 +1132,9 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
          "families": [{"table": "Opsin (sight) receptor family in Class A", "tree": "Opsin (sight) receptors",
                        "class": "A"}]},
         {"sense": "Non-sensory", "span": "All other classes and receptor families",
-         "classes": ["A", "B1", "B2", "C", "F", "L"], "families": []},
+         "classes": ["A", "B1", "B2", "C", "F", "L"], "families": [],
+         # The receptors of A and C that other senses take (Opsin (sight); Taste 1 and V2).
+         "class_notes": {"A": "(excl. Opsins)", "C": "(excl. T1 & V2)"}},
         # Class G (GPR157): its sense is not known, so it has its own "Unknown" row, not Non-sensory.
         {"sense": "Unknown", "classes": ["G"], "families": []},
     ]
@@ -1318,6 +1321,10 @@ class Classification_tree(ClassificationVisualizationMixin):
         "firstRingExtra": 45,
     }
 
+    # Classes left out of the Levels & terms Modality tree's class matrix (no column, no dots); the Modality
+    # table still lists them.
+    MODALITY_TREE_HIDDEN_CLASS_KEYS = {"V2"}
+
     def _build_tree_datasets(self, **kwargs):
         """
         Build the DB-derived tree datasets (via classification/classification_db.py) independent
@@ -1452,22 +1459,23 @@ class Classification_tree(ClassificationVisualizationMixin):
         Context for the Levels & terms page's trees (one LevelsTerms tree set, up to four plots that
         share the page's single tree pane, which the page moves between its tabs). Modality = the
         DB chemotype, the only modality level the pages show:
-        - "Chemotypes": the modalities as leaves, with stacked class dots after each label
-          (packed per leaf in `class_order`; drawn by levels_terms_chemotype_dots.js) for the classes
-          in `chemotype_classes` -- the page's "Found in classes" text per modality (e.g.
-          "A, B1, D1"; from the DB plus the curated non-human classes, see
-          Classification._modality_table_rows). A modality missing there falls back to its DB classes.
+        - "Chemotypes": a ladder tree, a "Modality" root pill -> the modalities, with a class matrix on
+          the right (one column per class in `class_order`, a dot in a modality's row for each class it
+          is found in; drawn by levels_terms_chemotype_dots.js). The classes come from
+          `chemotype_classes` -- the page's "Found in classes" text per modality (e.g. "A, B1, D1";
+          from the DB plus the curated non-human classes, see Classification._modality_table_rows). A
+          modality missing there falls back to its DB classes.
         - "Families": Modality -> Receptor family (leaves), each leaf carrying its class for a
           class-colored dot.
         - "ClassFamilies" (Receptor families tab): Class -> Receptor family (leaves), class-colored.
-        - "Senses" and "Senses2" (Sense tab, only when `senses` is given -- Classification.SENSE_TABLE_DATA): ladder
-          trees, see _sense_tree_plot.
+        - "Senses" (Sense tab, only when `senses` is given -- Classification.SENSE_TABLE_DATA): a ladder tree, see
+          _sense_tree_plot.
 
         A family is placed under every modality that at least one of its receptors has as its
         primary tag, so mixed families (e.g. adhesion ADGRG: orphan/protein/steroid members)
         appear more than once on purpose. Families of HIDDEN_CLASS_KEYS are left out.
 
-        `class_order` orders the dot columns and legend (defaults to CLASS_VISUALIZATION_CONFIG).
+        `class_order` orders the matrix columns and the legends (defaults to CLASS_VISUALIZATION_CONFIG).
         """
         try:
             rows = classification_db.get_primary_classification_rows()
@@ -1516,7 +1524,7 @@ class Classification_tree(ClassificationVisualizationMixin):
             else:
                 class_keys = [entry["class_key"] for entry in entries]
             leaf = classification_db.d3_leaf(chemotype)
-            leaf["classKeys"] = sorted(set(class_keys), key=class_sort_key)
+            leaf["classKeys"] = sorted(set(class_keys) - self.MODALITY_TREE_HIDDEN_CLASS_KEYS, key=class_sort_key)
             chemotype_classes_used.update(leaf["classKeys"])
             chemotype_leaves.append(leaf)
 
@@ -1564,16 +1572,16 @@ class Classification_tree(ClassificationVisualizationMixin):
                         "tree_options": dict(self.BASE_TREE_OPTIONS, colorMode="chemotype"),
                         "meta": {
                             "title": "Modality",
+                            "layout": "ladder",
+                            "rootLabel": "Modality",
                             "liftClassLayer": False,
                             "collapseLabels": [],
-                            "shortenLeaves": True,
-                            # The leaves are at depth 1, which uses "ligandtype".
-                            "fontSize": {"ligandtype": "11px", "receptorfamily": "11px"},
-                            # Stacked class dots after each label: drawn only by this page's
+                            # The class matrix right of the modality pills (one column per class, in class
+                            # order; each leaf's classKeys get a dot): drawn only by this page's
                             # static/home/js/classification/levels_terms_chemotype_dots.js.
                             "leafDecorator": "chemotypeClassDots",
                             "chemotypeClassDots": {
-                                "legendClassKeys": sorted(chemotype_classes_used, key=class_sort_key),
+                                "columns": sorted(chemotype_classes_used, key=class_sort_key),
                             },
                         },
                     },
@@ -1612,8 +1620,6 @@ class Classification_tree(ClassificationVisualizationMixin):
         if senses:
             tree_sets["LevelsTerms"]["options"].append({"key": "Senses", "label": "Sense"})
             tree_sets["LevelsTerms"]["plots"]["Senses"] = self._sense_tree_plot(senses)
-            tree_sets["LevelsTerms"]["options"].append({"key": "Senses2", "label": "Sense - version 2"})
-            tree_sets["LevelsTerms"]["plots"]["Senses2"] = self._sense_tree_plot(senses, classes_as_leaves=True)
         ctx = {
             "tree_sets": json.dumps(tree_sets),
             "tree_leaf_label_lookup": "{}",
@@ -1622,47 +1628,36 @@ class Classification_tree(ClassificationVisualizationMixin):
         ctx.update(self.build_selection_context(tree_sets, "LevelsTerms", "Chemotypes"))
         return ctx
 
-    def _sense_tree_plot(self, senses, classes_as_leaves=False):
-        """The Sense tab's trees. `senses`: Classification.SENSE_TABLE_DATA. Both are ladder trees (meta layout
-        "ladder", tree.js custom_draw_ladder, like the All categories figures' trees), with a "Sense" root pill,
-        Non-sensory first, then the table's order.
+    def _sense_tree_plot(self, senses):
+        """The Sense tab's tree, built like the All categories tab's side-by-side sense tree but with a "Sense" root
+        pill: a ladder tree (meta layout "ladder", tree.js custom_draw_ladder). `senses`:
+        Classification.SENSE_TABLE_DATA, Non-sensory first, then its order.
 
-        Default ("Senses", user 2026-12-09): Sense -> each sense -> the classes that mediate it ("Class E", ...; the
-        "Class" prefix since 2026-12-10), as class-colored pills in the third column -> the receptor families that
-        mediate it, in the fourth column, each with a dot in its class's color. A family reaches the fourth column
-        through a name-less node flagged `hidden` (no pill: its link runs straight across the class column), so the
-        class column holds only the "mediated by class" entries.
-
-        classes_as_leaves ("Senses2", version 2, user 2026-12-09): Sense -> each sense -> its classes ("Class E",
-        ...) and receptor families, all in the last column.
-
-        Only the family pills get a class-colored dot: the class pills are flagged leafDot: False, as their label
-        names the class. Nodes carry `classKey`, which colorMode "classKey" colors them by; the senses stay
-        neutral."""
+        Sense -> each sense -> first the classes that mediate it ("Class E", ...; the sense's `class_notes` after the
+        label, e.g. "Class A (excl. Opsins)"), then for each receptor family that mediates it, its class again
+        ("Class C") with the family as its only child, one column further right. Nodes carry `classKey`, which
+        colorMode "classKey" colors them by (class pill, family pill and the links into them); the senses stay
+        neutral. No class dots."""
         senses = sorted(senses, key=lambda entry: entry["sense"] != "Non-sensory")  # stable: rest keep order
         sense_nodes = []
-        legend_keys = []
         for entry in senses:
+            notes = entry.get("class_notes") or {}
             children = []
             for code in entry["classes"]:
                 if code in self.HIDDEN_CLASS_KEYS:
                     continue
-                leaf = classification_db.d3_leaf("Class " + code)
+                label = "Class " + code
+                if notes.get(code):
+                    label += " " + notes[code]
+                leaf = classification_db.d3_leaf(label)
                 leaf["classKey"] = code
-                leaf["leafDot"] = False  # its label names the class already
                 children.append(leaf)
             for family in entry["families"]:
                 leaf = classification_db.d3_leaf(family["tree"])
                 leaf["classKey"] = family["class"]
-                if classes_as_leaves:
-                    children.append(leaf)
-                else:
-                    waypoint = classification_db.d3_node("", [leaf])
-                    waypoint["hidden"] = True
-                    waypoint["classKey"] = family["class"]  # the branch takes the family's class color from the sense on
-                    children.append(waypoint)
-                if family["class"] not in legend_keys:
-                    legend_keys.append(family["class"])
+                class_node = classification_db.d3_node("Class " + family["class"], [leaf])
+                class_node["classKey"] = family["class"]
+                children.append(class_node)
             if children:
                 sense_nodes.append(classification_db.d3_node(entry["sense"], children))
             else:
@@ -1671,16 +1666,11 @@ class Classification_tree(ClassificationVisualizationMixin):
             "tree": classification_db.d3_root(sense_nodes),
             "tree_options": dict(self.BASE_TREE_OPTIONS, colorMode="classKey"),
             "meta": {
-                "title": "Sense - version 2" if classes_as_leaves else "Sense",
+                "title": "Sense",
                 "layout": "ladder",
                 "rootLabel": "Sense",
                 "liftClassLayer": False,
                 "collapseLabels": [],
-                # Dot in its class's color on each receptor-family pill, keyed under the root (classes in class
-                # order). The "Class X" pills name their own class and have no dot.
-                "leafDots": "class",
-                "legendClassKeys": sorted(legend_keys, key=class_code_sort_key),
-                "leafDotLegend": {"title": "Class"},
             },
         }
 

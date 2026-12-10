@@ -257,7 +257,6 @@
           <ul class="nav nav-pills" role="tablist">
             <li class="active"><a href="#sense-table" data-toggle="tab">Table</a></li>
             <li><a href="#sense-tree" data-toggle="tab" data-tree-selection="Senses">Tree</a></li>
-            <li><a href="#sense-tree" data-toggle="tab" data-tree-selection="Senses2">Tree - version 2</a></li>
           </ul>
 
           <div class="tab-content" style="margin-top:15px;">
@@ -274,9 +273,10 @@
               </table>
             </div>
 
-            <!-- Sense trees (both Tree pills): hosts #levels_tree_content while one is shown. Ladder trees (tree.js
-                 custom_draw_ladder) from a "Sense" root pill. Tree: Sense -> sense -> Class / Receptor family (one column
-                 further right); version 2: Sense -> sense -> Class and Receptor family, in one column -->
+            <!-- Sense tree (the Tree pill): hosts #levels_tree_content while it is shown. A ladder tree (tree.js
+                 custom_draw_ladder) from a "Sense" root pill: Sense -> sense -> Class (with the Non-sensory
+                 notes, e.g. "(excl. Opsins)") -> a receptor family off a repeated class pill, as in the
+                 All categories Side-by-side sense tree -->
 
             <div role="tabpanel" class="tab-pane" id="sense-tree"></div>
           </div>
