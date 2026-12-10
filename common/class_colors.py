@@ -19,11 +19,13 @@ GPCR_CLASS_COLORS = {
     "V1": "#B8860B",
     "U": "#9e9e9e",
 }
-# The non-human classes of the GRAFS-SOFTV classes table (/classification/levels_and_terms). They have
-# no protein_family slug, so they're not in GPCR_CLASS_CODE_BY_SLUG. D2 and V2 share D1's and V1's colour.
+# The non-human classes of the GRAFS-SOFTV classes table (/classification/levels_and_terms), plus N, which is
+# only in that page's Sense table (Chemosensing; 2026-12-09). They have no protein_family slug, so they're not
+# in GPCR_CLASS_CODE_BY_SLUG. D2 and V2 share D1's and V1's colour.
 GPCR_CLASS_COLORS.update({
     "D2": GPCR_CLASS_COLORS["D1"],
     "E": "#556B2F",  # slime mold cAMP: dark slime green
+    "N": "#283593",  # deep indigo: apart from E and V1, its Chemosensing neighbours in the Sense tree
     "V2": GPCR_CLASS_COLORS["V1"],
 })
 

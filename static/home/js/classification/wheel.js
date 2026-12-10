@@ -495,14 +495,19 @@ function rebuildWheelLegend(locationId, wheelType) {
   // Center the legend group horizontally (like datamapper does).
   const legendBBox = legendGroup.node()?.getBBox();
   if (legendBBox) {
-    const centerOffsetX = (baseWidth - legendBBox.width) / 2 - legendBBox.x;
-    legendGroup.attr("transform", `translate(${centerOffsetX}, 0)`);
+    let addBottomHeight;
+    if (colorBy === "Chemotype") {  // TEMPORARY: the stacked Modality legend sits in the plot's bottom-left corner
+      addBottomHeight = tempPlaceStackedModalityLegend(legendGroup, legendBBox, baseHeight);
+    } else {
+      const centerOffsetX = (baseWidth - legendBBox.width) / 2 - legendBBox.x;
+      legendGroup.attr("transform", `translate(${centerOffsetX}, 0)`);
+      addBottomHeight = (legendBBox.y + legendBBox.height) - baseHeight + legendBottomGap;
+    }
 
     // Expand SVG width/height/viewBox so the legend sits below the plot (same idea as
     // datamapper). width/height attributes must equal the viewBox's own dimensions — a
     // viewer that scales off the attributes rather than the viewBox would otherwise crop
     // content the viewBox's negative origin shifts into the padding border.
-    const addBottomHeight = (legendBBox.y + legendBBox.height) - baseHeight + legendBottomGap;
     const newHeight = baseHeight + Math.max(0, addBottomHeight);
     const vbPad = 10;
     const vbOuterW = baseWidth + 2 * vbPad;
@@ -516,8 +521,25 @@ function rebuildWheelLegend(locationId, wheelType) {
 
 // ==== TEMP_STACKED_MODALITY_LEGEND (2026-12-08) — for a figure only, delete afterwards. ====
 // Remove this block and, in rebuildWheelLegend, the `if (colorBy === "Chemotype") { ... } else ` in front of
-// `if (mode === "row")`. When coloured by Modality the bottom legend becomes one stacked column under a bold
-// "Modality" header: Unknown (was Orphan), Peptide, Protein, Polysaccharide, then the rest alphabetically.
+// `if (mode === "row")`, and the `if (colorBy === "Chemotype") { ... } else { ... }` around the centring (keep
+// the else branch's three lines). When coloured by Modality the bottom legend becomes one stacked column under a
+// bold "Modality" header: Unknown (was Orphan), Peptide, Protein, Polysaccharide, then the rest alphabetically.
+// It sits in the plot's bottom-left corner, beside the round wheel, so the SVG doesn't grow below the plot
+// (user, 2026-12-08).
+// px in from the plot's left and bottom edges (user: "snugged into the plot", 2026-12-08). Measured 2026-12-08 on the
+// classic wheel: up to 40 in both directions clears every wheel label; at 45 "Small mol – Amino acid" touches the
+// Hydroxycarboxylic family label.
+const TEMP_MODALITY_LEGEND_PAD_LEFT = 25;
+const TEMP_MODALITY_LEGEND_PAD_BOTTOM = 25;
+
+// Move the drawn legend (`bbox` = its untransformed box) into the plot's bottom-left corner, the pads in from its
+// edges. Returns the height to add below the plot: none.
+function tempPlaceStackedModalityLegend(legendGroup, bbox, plotHeight) {
+  const dx = TEMP_MODALITY_LEGEND_PAD_LEFT - bbox.x;
+  const dy = plotHeight - TEMP_MODALITY_LEGEND_PAD_BOTTOM - (bbox.y + bbox.height);
+  legendGroup.attr("transform", `translate(${dx}, ${dy})`);
+  return 0;
+}
 const TEMP_MODALITY_LEGEND_FIRST = ["Unknown", "Peptide", "Protein", "Polysaccharide"];
 
 function tempSortModalityLegend(labels) {

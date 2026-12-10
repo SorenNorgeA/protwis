@@ -1,9 +1,12 @@
-// TEMPORARY -- the "Overview" tab of /classification/levels_and_terms (its first tab, opened on load
-// by this file): two one-off manuscript figures, each in its own sub-tab, both black and outlined.
+// TEMPORARY -- the "All categories" tab of /classification/levels_and_terms (its first tab, opened on
+// load by this file; "Overview" until 2026-12-09): three one-off manuscript figures, each in its own
+// sub-tab.
 //
-// "Classification overview" (key "abstract", the graphical abstract): three curved ladder trees side by side, top and bottom aligned, under the title
+// "Graphical abstract" (key "abstract"; "Classification overview" until 2026-12-09): three curved ladder trees side by side, top and bottom aligned, under the title
 // TITLE, each with its own column headers and with DETAIL_LINES (lines with labels) underneath.
-//   1) homology:          GPCR superfamily -> class (the page's Classes table) -> receptor families of
+//   1) homology:          GPCR superfamily -> class (the page's Classes table, plus the figure-only
+//                         ABSTRACT_EXTRA_CLASSES; each pill's code left-aligned, its descriptor
+//                         centred in the rest, drawSplitLabel) -> receptor families of
 //                         EXPANDED_CLASSES only (at most MAX_FAMILIES pills each, the last one "…");
 //                         the classes and the families each spread evenly over the height, the
 //                         families with a small gap (GROUP_GAP) between two classes' families
@@ -16,21 +19,32 @@
 //   dropped on 2026-12-08), with SUBHEADERS under some headers. Drawn at ABSTRACT_SIZE: the rows spread out until the plot has
 //   that aspect ratio, then it's scaled to fit.
 //
-// "Detailed overview" (key "figure1", the manuscript's Figure 1): one integrated, mirrored tree. Left: GPCR superfamily -> class -> family -> receptors
-// (FIGURE1's and FIGURE1_EXTRA's receptors; classes without any stay unexpanded). Right, mirrored:
+// "Unified" (key "figure1", the manuscript's Figure 1; "Detailed overview" until 2026-12-09): one integrated, mirrored tree. Left: GPCR superfamily -> class -> family -> receptors
+// (FIGURE1's and FIGURE1_EXTRA's receptors; classes without any stay unexpanded; FIGURE1_HIDDEN_CLASSES
+// left out). Right, mirrored:
 // physiological ligands -> modality (low level) -> GPCR ligandome, the root at the far right. Straight
 // dotted lines join each receptor to its ligand (FIGURE1_EXTRA's have none). Always in SIDE_PAINT: the
 // homology-based levels green (superfamily, classes, HOMOLOGY_FAMILY_CLASSES' families), the
 // ligand-based ones purple (every other family, the receptors and the whole right tree), with
 // UNCOLORED_FAMILY_CLASSES' families and UNCOLORED_RECEPTOR_CLASSES' receptors white; the two bases
 // named by FIGURE1_TOP_LINES over the headers, FIGURE1_BOTTOM_ARROW under the plot. Each sensory
-// class, or sensory family of a non-sensory class, carries a light grey tag with its sense (SENSES)
-// under its pill, keyed by SENSE_KEY over the GPCR ligandome root.
+// class, or sensory family of a non-sensory class, carries a light grey tag with its sense (SENSES,
+// or the class's SENSE_OVERRIDES) under its pill, keyed by SENSE_KEY over the GPCR ligandome root.
 //
-// Deliberately self-contained (no tree.js, no backend changes): it reads the JSON the page already
-// embeds (#classesRowsJson, #rfRowsJson, #ligandTypeRowsJson) and the /allgpcrs table rows. To remove
-// it: delete this file and the three "GRAPHICAL ABSTRACT" blocks in
-// classification/templates/classification/Classification.html.
+// "Side-by-side" (key "side", user 2026-12-09): the abstract's trees in a 2x2 grid, two rows of trees
+// ("bands", see render), each row with its own headers, without the title or detail lines (user,
+// 2026-12-09), and with SIDE_TOP_LINES over the headers (user, 2026-12-10):
+//   top:    1) homology tree | sense tree (buildSense: GPCR superfamily -> sense -> class -> receptor
+//           family)
+//   bottom: 2) physiological-ligand tree | 3) modality tree
+// Both rows start at the left margin. (Lining up the receptor-family columns of trees 1 and 2, and
+// detail lines per row, were tried on 2026-12-09 and dropped by the user.)
+//
+// Deliberately self-contained (no tree.js): it reads the JSON the page embeds (#rfRowsJson,
+// #ligandTypeRowsJson, and #classesRowsJson and #abstractSenseRowsJson, which are there for these
+// figures only) and the /allgpcrs table rows. To remove it: delete this file, the three "GRAPHICAL
+// ABSTRACT" blocks in classification/templates/classification/Classification.html and the one in
+// Classification.get_context_data (classification/views.py, with ABSTRACT_NON_HUMAN_CLASS_KEYS).
 (function (window, document) {
   "use strict";
 
@@ -43,6 +57,14 @@
   // Abstract, 1) homology tree.
   const EXPANDED_CLASSES = ["B2", "O1", "O2"];  // classes shown with their receptor families
   const MAX_FAMILIES = 6;                       // pills per expanded class, the last one ELLIPSIS if there are more
+  // Non-human classes drawn in this tree only (not in the DB or the page's Classes table), each right
+  // after the class `after` (code), as a bare class pill "code (name)". The codes are ranges, en dash
+  // (user, 2026-12-09). `sense`: their sense in the side-by-side's sense tree (the Sense table lists
+  // "N", and O1/O2 only).
+  const ABSTRACT_EXTRA_CLASSES = [
+    { after: "L", code: "N1–4", name: "Nematode chemoreceptors", sense: "Chemosensing" },
+    { after: "O2", code: "O3–8", name: "Olfactory", sense: "Olfaction" },
+  ];
 
   // Abstract, 2) physiological-ligand tree.
   const LIGAND_CLASS = "C";
@@ -123,39 +145,46 @@
     ["VN1R1", "chemoattractants", "Small mol – Other"],  // was "pheromones" (user, 2026-12-08)
     ["VN1R2", "chemoattractants", "Small mol – Other"],
   ];
+  // Figure 1: classes of the page's Classes table left out, with their families and receptors, on top
+  // of HIDDEN_CLASSES (user, 2026-12-09).
+  const FIGURE1_HIDDEN_CLASSES = ["D1", "D2", "E"];
   // Figure 1: receptors not in the /allgpcrs table (it's human only): [class code, family, receptor
   // label], drawn after that class's FIGURE1 families, without a ligand or dotted line (user,
-  // 2026-12-07). Class E stays unexpanded, a class pill without a family or receptor (user, 2026-12-07).
-  const FIGURE1_EXTRA = [
-    ["D1", "STE2-like", "Ste2"],
-    ["D2", "STE3-like", "Ste3"],
-  ];
+  // 2026-12-07). Empty since 2026-12-09: it held D1's STE2-like -> Ste2 and D2's STE3-like -> Ste3,
+  // which went with their classes (FIGURE1_HIDDEN_CLASSES).
+  const FIGURE1_EXTRA = [];
   // Figure 1: classes whose receptor families are homology-based (drawn green like the classes); every
   // other family is ligand-based (purple, like the receptors) (user, 2026-12-07) ...
   const HOMOLOGY_FAMILY_CLASSES = ["B2", "O1", "O2"];
   // ... except these classes' families, and receptors, drawn uncoloured (UNCOLORED: white, outlined
-  // and linked in INK) (user, 2026-12-07).
-  const UNCOLORED_FAMILY_CLASSES = ["D1", "D2", "T2"];
-  const UNCOLORED_RECEPTOR_CLASSES = ["B2", "D1", "D2", "O1", "O2", "T2"];
-  // Figure 1: lines above the column headers, each from the left pill edge of column `from` to the
-  // right pill edge of column `to` (keys), its label centred over it (the abstract's DETAIL_LINES
-  // turned upside down) (user, 2026-12-07; they replaced a colour legend). Rows (`row`, top down)
-  // TOP_LINE_STEP apart: both lines span the families, so the ligand-based one is a row lower (its
-  // label clears the homology-based line sideways, so that's all the room it needs). Each line and its
-  // label in its `side`'s SIDE_PAINT stroke, the label bold in TOP_LINE_FONT_SIZE, but not in capitals
-  // (user, 2026-12-08).
+  // and linked in INK) (user, 2026-12-07; D1 and D2 dropped with their classes on 2026-12-09).
+  const UNCOLORED_FAMILY_CLASSES = ["T2"];
+  const UNCOLORED_RECEPTOR_CLASSES = ["B2", "O1", "O2", "T2"];
+  // Figure 1: lines above the column headers (its band's `topLines`, see render), each from the left
+  // pill edge of column `fromColumn` to the right pill edge of column `toColumn` (keys), its label
+  // centred over it (the abstract's DETAIL_LINES turned upside down) (user, 2026-12-07; they replaced a
+  // colour legend). Rows (`row`, top down) TOP_LINE_STEP apart: both lines span the families, so the
+  // ligand-based one is a row lower (its label clears the homology-based line sideways, so that's all
+  // the room it needs). Each line and its label in its `side`'s SIDE_PAINT stroke, the label bold in
+  // TOP_LINE_FONT_SIZE (the figure's topLineFont), but not in capitals (user, 2026-12-08).
   const FIGURE1_TOP_LINES = [
-    { row: 0, from: "class", to: "family", side: "homology", label: "Homology-based classification" },
-    { row: 1, from: "family", to: "modality", side: "ligand", label: "Physiological ligand-based classification" },
+    { row: 0, fromColumn: "class", toColumn: "family", side: "homology", label: "Homology-based classification" },
+    { row: 1, fromColumn: "family", toColumn: "modality", side: "ligand", label: "Physiological ligand-based classification" },
   ];
-  // Figure 1: an illustrative dashed arrow, from just under the `from` pill ([column key, label]) down
-  // to BOTTOM_ARROW_GAP under the plot, along the bottom, and up to just under the `to` pill (VN1R2
-  // standing for the receptors), ARROW_PAD clear of both; its label over the bottom stretch (user,
-  // 2026-12-07).
+  // Figure 1: an illustrative dashed arrow between two solid bars with end ticks, "|---->|" (user,
+  // 2026-12-09). The bars sit ARROW_BAR_GAP under the plot's lowest pill, one under column `from` and
+  // one under column `to` (keys). Each is as wide as the straight bottom edge of its column's pills
+  // (without their rounded ends) and has LINE_TICK ends, like the top lines. The arrow runs from the
+  // `from` bar down to BOTTOM_ARROW_GAP under the plot, along the bottom, and up into the `to` bar. Its
+  // label sits over the bottom stretch. Bars, arrow and label are in `side`'s SIDE_PAINT stroke, with
+  // the top lines' line width and bold TOP_LINE_FONT_SIZE label. History: on 2026-12-07 it ran from
+  // under the Small mol – Other pill to under VN1R2; on 2026-12-09 it went to a solid bar under the
+  // modality pills, then to dashed bars under MODALITY and RECEPTOR FAMILY, then to these.
   const FIGURE1_BOTTOM_ARROW = {
-    from: ["modality", "Small mol – Other"],
-    to: ["receptors", "VN1R2"],
-    label: "Modality applies also to receptors",
+    from: "modality",
+    to: "receptors",
+    side: "ligand",
+    label: "Modality classification also applies to receptors",  // was "Modality applies also to receptors" (user, 2026-12-09)
   };
   // Figure 1's key to the sense tags, as the GPCR ligandome column's header: a blank white pill as wide
   // as the column with a sense tag reading SENSE_KEY (in the headers' font, on their baseline) (user,
@@ -165,21 +194,51 @@
   // are left out). A class gets the tag if all its receptors share the sense (O1, O2, T2, V1), otherwise
   // a family of it does if all of the family's do (A's opsins, C's Taste 1).
   const SENSES = ["Olfaction", "Pheromone-sensing", "Sight", "Taste"];
+  // Figure 1: a class's sense tag set by hand, by class code, in place of the one from its rows (V1's
+  // rows say "Pheromone-sensing") (user, 2026-12-09).
+  const SENSE_OVERRIDES = { V1: "Chemosensing" };
 
   const SUPERFAMILY_ROOT = ["GPCR", "superfamily"];
   const LIGANDOME_ROOT = ["GPCR", "ligandome"];
   const ELLIPSIS = "…";
   // Abstract: lines under the trees, one row per `row` (top to bottom), each from the left pill edge of
   // tree `from` (or of its column `fromColumn`, by key) to the right pill edge of tree `to` (or of its
-  // column `toColumn`) (trees 0-2), its label centred under it. "Homology-based" starts at the classes,
+  // column `toColumn`) (trees 0-2), with end ticks, its label centred under it (a line too short for its
+  // label runs on to the right, see drawDetails). "Homology-based" starts at the classes,
   // not the superfamily root, as only the classes and families are homology-based; the superfamily's
-  // own basis, "7TM & helix 8", is under the root (user, 2026-12-07). (The second row, "Applies to
+  // own basis, "Has 7TM & helix 8", is under the root (user, 2026-12-07). (The second row, "Applies to
   // receptors" under trees 1+2 and "Applies to ligands and receptors" under tree 3, was removed on
   // 2026-12-06.)
   const DETAIL_LINES = [
-    { row: 0, from: 0, fromColumn: "superfamily", to: 0, toColumn: "superfamily", label: "7TM & helix 8" },
+    // runOn: on to SECTION_GAP before "Homology-based", as far as that one is from "Physiological
+    // ligand-based" (user, 2026-12-09).
+    { row: 0, from: 0, fromColumn: "superfamily", to: 0, toColumn: "superfamily", runOn: true, label: "Has 7TM & helix 8" },  // was "7TM & helix 8" (user, 2026-12-09)
     { row: 0, from: 0, fromColumn: "class", to: 0, label: "Homology-based" },
     { row: 0, from: 1, to: 2, label: "Physiological ligand-based" },
+  ];
+  // Side-by-side: the sense tree's first sense (then SENSE_TABLE_DATA's order, which ends with its
+  // trees-only "Unknown" -> G since 2026-12-10).
+  const NON_SENSORY = "Non-sensory";
+  // Side-by-side sense tree: text added after a class pill's descriptor where the class sits under a
+  // sense (not where it's repeated for a family), by sense and class code: the receptors of A and C
+  // that other senses take (Opsin (sight), Taste 1, V2) (user, 2026-12-10).
+  const SENSE_TREE_CLASS_NOTES = {
+    "Non-sensory": { A: "(excl. Opsins)", C: "(excl. T1 & V2)" },
+  };
+  // Side-by-side: lines with end ticks over the headers, one list per row of trees (top, bottom), as
+  // Figure 1's top lines but spanning trees as DETAIL_LINES do (`from`/`to`: trees of the row, 0-1;
+  // `fromColumn`/`toColumn`), in INK and DETAIL_FONT_SIZE like the abstract's (the figure's
+  // topLineFont) (user, 2026-12-10). Each starts where the abstract's does: "Homology-based" at the
+  // classes, "Sense-based" at the senses (both past their GPCR superfamily root), "Physiological
+  // ligand-based" across both its trees.
+  const SIDE_TOP_LINES = [
+    [
+      { row: 0, from: 0, fromColumn: "class", to: 0, label: "Homology-based" },
+      { row: 0, from: 1, fromColumn: "sense", to: 1, label: "Sense-based" },
+    ],
+    [
+      { row: 0, from: 0, to: 1, label: "Physiological ligand-based" },
+    ],
   ];
   // The abstract's title, and the column headers by column key (the roots have none): all in capitals;
   // in the abstract the classification levels ("blue") are in HEADER_BLUE (or on pills, see
@@ -192,13 +251,16 @@
     modality: { text: "MODALITY", blue: true },
     receptors: { text: "RECEPTORS" },
     ligands: { text: "PHYSIOLOGICAL LIGANDS" },
+    sense: { text: "SENSE", blue: true },  // the side-by-side's sense tree; its pill HEADER_PILL_BLUE, as none is in HEADER_PILL_PAINT
   };
   // The abstract's subheaders, each under its column's header (and pill) in the labels' FONT_SIZE,
-  // italic, INK: per tree (0-2), by column key (user, 2026-12-07).
+  // italic, INK: per tree (0-2, and 3 the side-by-side's sense tree), by column key (user, 2026-12-07;
+  // tree 3's 2026-12-09).
   const SUBHEADERS = [
     { class: "Sensory", family: "Sensory" },
     { family: "Non-sensory" },
     { modality: "Non-sensory" },
+    { class: "Sensory", family: "Sensory" },
   ];
 
   const FONT = "'Palatino Linotype', Georgia, 'Times New Roman', serif";  // same stack as tree.js
@@ -213,6 +275,7 @@
   const COLUMN_GAP = 55;        // px from one column's widest pill to the next one's
   const DOT_GAP = 180;          // px, Figure 1: from the receptors' pills to the ligands' (the dotted lines)
   const SECTION_GAP = 20;       // px between two trees' pills (headers stay HEADER_MIN_GAP apart)
+  const BAND_GAP = 60;          // px, side-by-side: from a row of trees' bottom (its lowest pill, or its detail lines' labels if any) down to the next row's headers' baseline
   const HEADER_MIN_GAP = 16;    // px, least room between neighbouring column headers (a header may overhang its pills)
   const HEADER_GAP = 34;        // px from a header's baseline down to its first row's centre
   const TITLE_GAP = 38;         // px from the title's baseline down to the headers' baseline
@@ -265,17 +328,21 @@
   const SENSE_TUCK = 2;
   const SENSE_FILL = "#f0f0f0";
 
-  const TOP_LINE_DY = 9;        // px, Figure 1's top lines (and bottom arrow): from a label's baseline down to its line ...
+  const TOP_LINE_DY = 9;        // px, the top lines (Figure 1's, the side-by-side's; and Figure 1's bottom arrow): from a label's baseline down to its line ...
   const TOP_LINE_STEP = 8;      // ... between two rows of lines ...
-  const TOP_HEADER_GAP = 24;    // ... and from the lowest line down to the headers' baseline
+  const TOP_HEADER_GAP = 24;    // ... and from the lowest line down to the headers' baseline (HEADER_PILL_ROOM more with header pills)
   const TOP_LINE_FONT_SIZE = 17;  // px, their labels (bold; 2 px over the headers', which are in capitals)
-  const BOTTOM_ARROW_GAP = 28;  // px, Figure 1's bottom arrow: from the lowest pill down to its bottom stretch
-  const ARROW_PAD = 6;          // px between its ends and their pills
+  const LINE_TICK = 4;          // px, Figure 1's top lines and bottom bars and the abstract's DETAIL_LINES: their end ticks reach this far above and below the line (user, 2026-12-09)
+  const BOTTOM_ARROW_GAP = 40;  // px, Figure 1's bottom arrow: from the lowest pill down to its bottom stretch (room for its label under the bars)
+  const ARROW_BAR_GAP = 6;      // px from the lowest pill down to its two bars
   const ARROW_HEAD = 10;        // px, its arrowhead's length (and 0.9 of that wide)
-  const ARROW_DASH = "8 5";     // its dashes (dash, gap)
+  const ARROW_CORNER = 24;      // px, radius of its rounded corners, like the trees' curved links (0: square corners; user, 2026-12-09)
+  const CORNER_K = 0.55;        // a rounded corner's cubic control points, as a share of its radius (0.55: about a quarter circle)
+  const ARROW_DASH = [8, 5];    // its dashes (dash, gap), stretched a little so both ends are whole dashes
   const DETAIL_TOP = 34;        // px from the plot's lowest pill down to the first row of lines
   const DETAIL_STEP = 36;       // px between two rows of lines (room for the labels under the upper one)
   const DETAIL_LABEL_DY = 18;   // px from a line down to its label's baseline
+  const DETAIL_LABEL_PAD = 6;   // px, least room from a label's end to its line's end (the line runs on to the right if need be)
   const DETAIL_FONT_SIZE = 14;
   const DETAIL_LINE_WIDTH = 2;
 
@@ -306,10 +373,12 @@
     return /^unclassified/i.test(text) ? "U" : "";
   }
 
-  // The page's Classes table rows still drawn, in its order.
-  function shownClasses() {
+  // The page's Classes table rows still drawn, in its order: without HIDDEN_CLASSES, nor the codes in
+  // `extraHidden` (optional).
+  function shownClasses(extraHidden) {
+    const hidden = HIDDEN_CLASSES.concat(extraHidden || []);
     return readJson("classesRowsJson").filter(function (cls) {
-      return HIDDEN_CLASSES.indexOf(cls.code) === -1;
+      return hidden.indexOf(cls.code) === -1;
     });
   }
 
@@ -417,15 +486,30 @@
     return s;
   }
 
-  // Abstract 1) GPCR superfamily -> classes -> receptor families of EXPANDED_CLASSES. The classes spread
-  // evenly over the height, and so do the families (one group per class).
+  // Tree 1's classes ({code, name, sense?}), top to bottom: the page's Classes table rows still drawn
+  // (shownClasses), each followed by the ABSTRACT_EXTRA_CLASSES placed after it.
+  function homologyClasses() {
+    const classes = [];
+    shownClasses().forEach(function (cls) {
+      classes.push(cls);
+      ABSTRACT_EXTRA_CLASSES.forEach(function (extra) {
+        if (extra.after === cls.code) classes.push({ code: extra.code, name: extra.name, sense: extra.sense });
+      });
+    });
+    return classes;
+  }
+
+  // Abstract 1) GPCR superfamily -> classes (with ABSTRACT_EXTRA_CLASSES) -> receptor families of
+  // EXPANDED_CLASSES. The classes spread evenly over the height, and so do the families (one group per
+  // class).
   function buildHomology() {
     const s = makeSection(0, ["superfamily", "class", "family"]);
     const families = familiesByClass();
     const root = s.add(0, SUPERFAMILY_ROOT, { root: true });
     const familyGroups = [];
-    shownClasses().forEach(function (cls) {
-      const classNode = s.add(1, [classLabel(cls)]);
+    homologyClasses().forEach(function (cls) {
+      // Code left-aligned, descriptor centred, without parentheses (drawSplitLabel; user, 2026-12-09).
+      const classNode = s.add(1, [classLabel(cls)], { split: [cls.code, cls.name] });
       s.link(root, classNode);
       root.centreOn.push(classNode);
       if (EXPANDED_CLASSES.indexOf(cls.code) === -1) return;
@@ -437,6 +521,58 @@
       if (group.length) familyGroups.push(group);
     });
     s.rowSets = [[root.centreOn], familyGroups];
+    return s;
+  }
+
+  // Side-by-side, top right: GPCR superfamily -> sense -> classes -> receptor family (user, 2026-12-10;
+  // until then the senses were the right-most column, gathering their classes), from the page's
+  // SENSE_TABLE_DATA (#abstractSenseRowsJson, its trees-only rows included): NON_SENSORY first, then its
+  // order. One group of rows per sense: its classes, of tree 1's (homologyClasses) in that order (a
+  // class code in the sense's `classes`, or an ABSTRACT_EXTRA_CLASSES `sense` naming it;
+  // SENSE_TREE_CLASS_NOTES after their descriptor); then, for each of its `families`, that family's
+  // class pill again (A and C appear more than once; user, 2026-12-09) with the family's pill on its
+  // row. A class no sense names, and a sense with nothing to draw, are left out.
+  function buildSense() {
+    const s = makeSection(3, ["superfamily", "sense", "class", "family"]);
+    const classes = homologyClasses();
+    const table = readJson("abstractSenseRowsJson");
+    const senses = table.filter(function (row) { return row.sense === NON_SENSORY; })
+      .concat(table.filter(function (row) { return row.sense !== NON_SENSORY; }));
+    const root = s.add(0, SUPERFAMILY_ROOT, { root: true });
+    const groups = [];
+    senses.forEach(function (row) {
+      const own = classes.filter(function (cls) {
+        return cls.sense ? cls.sense === row.sense : (row.classes || []).indexOf(cls.code) !== -1;
+      });
+      const viaFamily = (row.families || []).map(function (family) {
+        const cls = classes.filter(function (c) { return c.code === family.class; })[0];
+        return cls ? { family: family, cls: cls } : null;
+      }).filter(Boolean);
+      if (!own.length && !viaFamily.length) return;
+      const senseNode = s.add(1, [row.sense]);
+      s.link(root, senseNode);
+      root.centreOn.push(senseNode);
+      const group = [];
+      // `note` (optional): SENSE_TREE_CLASS_NOTES' text after the descriptor.
+      function addClass(cls, note) {
+        // Code left-aligned, descriptor centred, as in tree 1 (drawSplitLabel).
+        const name = note ? cls.name + " " + note : cls.name;
+        const classNode = s.add(2, [classLabel({ code: cls.code, name: name })], { split: [cls.code, name] });
+        s.link(senseNode, classNode);
+        senseNode.centreOn.push(classNode);
+        group.push(classNode);
+        return classNode;
+      }
+      const notes = SENSE_TREE_CLASS_NOTES[row.sense] || {};
+      own.forEach(function (cls) { addClass(cls, notes[cls.code]); });
+      viaFamily.forEach(function (entry) {
+        const classNode = addClass(entry.cls);
+        const familyNode = s.add(3, familyLines(entry.family.tree), { centreOn: [classNode] });
+        s.link(classNode, familyNode);
+      });
+      groups.push(group);
+    });
+    s.rowSets = [groups];
     return s;
   }
 
@@ -616,8 +752,12 @@
     const superfamily = s.add(0, SUPERFAMILY_ROOT, { root: true });
     const leftGroups = [];
     const receptors = [];  // receptor nodes, top to bottom
-    shownClasses().forEach(function (cls) {
-      const classNode = s.add(1, [classLabel(cls)], { sense: senseOf(cls.code) });
+    shownClasses(FIGURE1_HIDDEN_CLASSES).forEach(function (cls) {
+      // Code left-aligned, descriptor centred, as in the abstract (drawSplitLabel; user, 2026-12-09).
+      const classNode = s.add(1, [classLabel(cls)], {
+        split: [cls.code, cls.name],
+        sense: SENSE_OVERRIDES[cls.code] || senseOf(cls.code),
+      });
       s.link(superfamily, classNode);
       superfamily.centreOn.push(classNode);
       const families = familiesByCode[cls.code] || [];
@@ -737,18 +877,27 @@
   }
 
   // A pill's label (one or more lines), centred on its node's <g>; records its bbox on `n` (the box
-  // is added later by drawPillBox, once the column's pill width is known).
+  // is added later by drawPillBox, once the column's pill width is known). A node with `split`
+  // ([code, descriptor]) gets two texts instead, placed by drawPillBox: see drawSplitLabel.
   function drawLabel(parent, n, sectionIndex) {
     const g = parent.append("g")
       .attr("class", "ga_node")
       .attr("data-section", sectionIndex + 1)
       .attr("data-column", n.column.key);
-    const text = g.append("text")
-      .attr("text-anchor", "middle")
-      .style("font-family", FONT)
-      .style("font-size", (n.root ? ROOT_FONT_SIZE : FONT_SIZE) + "px")
-      .style("font-weight", n.root ? "bold" : "normal")
-      .style("fill", INK);
+    function labelText(anchor) {
+      return g.append("text")
+        .attr("text-anchor", anchor)
+        .style("font-family", FONT)
+        .style("font-size", (n.root ? ROOT_FONT_SIZE : FONT_SIZE) + "px")
+        .style("font-weight", n.root ? "bold" : "normal")
+        .style("fill", INK);
+    }
+    n.g = g;
+    if (n.split) {
+      drawSplitLabel(n, labelText("start"), labelText("middle"));
+      return;
+    }
+    const text = labelText("middle");
     if (n.lines.length === 1) {
       text.attr("dy", "0.35em");
       setLabel(text.node(), n.lines[0]);
@@ -762,10 +911,36 @@
       });
     }
 
-    n.g = g;
     n.bb = text.node().getBBox();
     n.labelWidth = n.bb.width + 2 * PAD_X;
     n.height = n.bb.height + 2 * PAD_Y;
+  }
+
+  // A one-line label in two parts (both figures' classes, user 2026-12-09): the code left-aligned in
+  // the pill, the descriptor centred between the column's widest code and the pill's right edge.
+  // Measures both (codeWidth, descWidth); the pill is centred on the node (bb.x 0), and its width
+  // (labelWidth) is set by render once the column's widest code is known (splitWidth).
+  function drawSplitLabel(n, code, desc) {
+    code.attr("dy", "0.35em");
+    desc.attr("dy", "0.35em");
+    setLabel(code.node(), n.split[0]);
+    setLabel(desc.node(), n.split[1]);
+    const cb = code.node().getBBox();
+    const db = desc.node().getBBox();
+    const top = Math.min(cb.y, db.y);
+    const bottom = Math.max(cb.y + cb.height, db.y + db.height);
+    n.codeEl = code;
+    n.descEl = desc;
+    n.codeWidth = cb.width;
+    n.descWidth = db.width;
+    n.bb = { x: 0, y: top, width: 0, height: bottom - top };
+    n.height = n.bb.height + 2 * PAD_Y;
+  }
+
+  // A split label's pill width, given its column's widest code: PAD_X, the code area, then the
+  // descriptor with PAD_X either side.
+  function splitWidth(n, codeWidth) {
+    return 3 * PAD_X + codeWidth + n.descWidth;
   }
 
   // The rounded box behind a label, `width` wide and centred on the label: filled and outlined with
@@ -788,6 +963,12 @@
     n.leftEdge = cx - width / 2;
     n.rightEdge = cx + width / 2;
     n.bottomEdge = n.bb.y + n.bb.height + PAD_Y;
+    if (n.split) {
+      // The code at the left padding, the descriptor centred from the column's widest code to the edge.
+      const codeEnd = n.leftEdge + PAD_X + n.column.codeWidth;
+      n.codeEl.attr("x", n.leftEdge + PAD_X);
+      n.descEl.attr("x", (codeEnd + n.rightEdge) / 2);
+    }
   }
 
   // Figure 1: node `n`'s sense tag (see SENSE_TUCK), outlined in its host's `paint` stroke (INK if
@@ -958,37 +1139,56 @@
     return key ? section.columns.filter(function (col) { return col.key === key; })[0] : null;
   }
 
-  // A section's node by [column key, label] (its lines joined by spaces, tags stripped).
-  function nodeOf(section, ref) {
-    return section.nodes.filter(function (n) {
-      return n.column.key === ref[0] && plainText(n.lines.join(" ")) === ref[1];
-    })[0] || null;
-  }
-
   // Horizontal cubic curve (flat at both ends), as in tree.js's "Tree - Organic" layout.
   function curve(sx, sy, tx, ty) {
     const mx = (sx + tx) / 2;
     return "M" + sx + "," + sy + "C" + mx + "," + sy + " " + mx + "," + ty + " " + tx + "," + ty;
   }
 
+  // A line's ends over a row of trees `sections` (DETAIL_LINES' and the top lines' `from`/`to`: trees
+  // counted within the row, `from` 0 if unset, `to` the same as `from` if unset): from the left pill edge
+  // of tree `from`'s column `fromColumn` (by key; its first column if unset) to the right pill edge of
+  // tree `to`'s column `toColumn` (its last if unset). With `overHeaders` (the top lines, which sit
+  // right over the headers), an end column's header (or header pill) wider than its pills sets that
+  // end instead (user, 2026-12-10: the side-by-side's RECEPTOR FAMILY pills stuck out past the ticks).
+  // Null if a tree is missing.
+  function lineSpan(sections, line, overHeaders) {
+    const from = sections[line.from || 0];
+    const to = sections[line.to === undefined ? line.from || 0 : line.to];
+    if (!from || !to) return null;
+    const start = columnOf(from, line.fromColumn) || from.columns[0];
+    const end = columnOf(to, line.toColumn) || to.columns[to.columns.length - 1];
+    function half(col) {
+      return Math.max(col.width, overHeaders && col.headerEl ? col.headerEl.width : 0) / 2;
+    }
+    return { x1: start.x - half(start), x2: end.x + half(end) };
+  }
+
   // ---------- Render ----------
-  // Draw `sections` (side by side, left to right) into `host` as one SVG. `opts`: svgId, title (drawn
-  // over the headers if set), blueHeaders (classification-level headers in HEADER_BLUE, else INK),
-  // headerPills (the title and the blue headers on pills, see HEADER_PILL_BLUE), details (DETAIL_LINES
-  // under the plot), sideColors (pills and links in their node's or column's SIDE_PAINT), size ([width,
-  // height]: the SVG's size, the rows spread out to fill its aspect ratio; else the plot's own size),
-  // subheaders (SUBHEADERS: per tree, by column key, under the headers), topLines (FIGURE1_TOP_LINES,
-  // over the headers), bottomArrow (FIGURE1_BOTTOM_ARROW, under the plot), senseKey (a column key:
-  // drawSenseKey as that column's header). Nodes with a `sense` get a tag.
-  function render(host, sections, opts) {
+  // Draw `bands` into `host` as one SVG: each band ({sections, topLines, details}) a row of trees
+  // ("sections") side by side, left to right, with its own headers and rows, its `topLines` (as
+  // FIGURE1_TOP_LINES or SIDE_TOP_LINES, trees counted within the band; none if unset) over its headers
+  // and its `details` (lines as DETAIL_LINES, likewise) under it; the bands stacked top to bottom,
+  // BAND_GAP apart. `opts`: svgId, title (drawn over the first band's headers if set), blueHeaders
+  // (classification-level headers in HEADER_BLUE, else INK), headerPills (the title and the blue headers
+  // on pills, see HEADER_PILL_BLUE), sideColors (pills and links in their node's or column's SIDE_PAINT),
+  // headerColors (pills and links in their column's header pill paint, as sideColors; the
+  // side-by-side's toggle),
+  // size ([width, height]: the SVG's size, the rows spread out to fill its aspect ratio (one band only);
+  // else the plot's own size), subheaders (SUBHEADERS: per tree, by column key, under the headers),
+  // topLineFont (the top lines' labels: {size, bold}), bottomArrow (FIGURE1_BOTTOM_ARROW, under the last
+  // band's plot), senseKey (a column key: drawSenseKey as that column's header, in the last tree). Nodes
+  // with a `sense` get a tag.
+  function render(host, bands, opts) {
     // getBBox needs a visible pane (the fetch may finish after the pane was left; it's redrawn on the
     // next show).
     if (!host || !window.d3 || host.offsetParent === null) return;
     host.innerHTML = "";
 
-    // A node's pill paint: its own or its column's side colours with sideColors, else none (white and
-    // INK).
+    // A node's pill paint: its own or its column's side colours with sideColors; its column's header
+    // pill paint with headerColors (none if the header has no pill); else none (white and INK).
     function paintOf(n) {
+      if (opts.headerColors) return (n.column.headerEl && n.column.headerEl.pill) || null;
       return (opts.sideColors && SIDE_PAINT[n.side || n.column.side]) || null;
     }
     // A header pill's paint with headerPills: its column's HEADER_PILL_PAINT, else (the title, or a
@@ -997,7 +1197,7 @@
     function headerPaint(col) {
       return (col && HEADER_PILL_PAINT[col.key]) || bluePill;
     }
-    let hasSubheaders = false;
+    const sections = [].concat.apply([], bands.map(function (band) { return band.sections; }));
 
     const svg = d3.select(host).append("svg")
       .attr("id", opts.svgId)
@@ -1010,99 +1210,123 @@
     // 1) Labels and headers first (unplaced), to measure them; then the boxes, every pill as wide as
     // the widest label in its column.
     let pillH = 0;  // a one-line pill's height (not counting the larger root font)
+    bands.forEach(function (band) {
+      band.hasSubheaders = false;
+      band.sections.forEach(function (s) {
+        s.nodes.forEach(function (n) { drawLabel(gNodes, n, s.index); });
+        s.columns.forEach(function (col) {
+          col.width = 0;
+          // A blue header: HEADER_BLUE text, or with headerPills INK text on a pill (headerPaint).
+          const blue = !!(col.header && col.header.blue && opts.blueHeaders);
+          col.headerEl = col.header
+            ? drawHeading(gHeaders, col.header.text, blue && !opts.headerPills ? HEADER_BLUE : INK,
+              HEADER_FONT_SIZE, "ga_header", blue && opts.headerPills ? headerPaint(col) : null)
+            : null;
+          const sub = col.headerEl && opts.subheaders && (opts.subheaders[s.index] || {})[col.key];
+          col.subEl = sub ? drawSubheading(gHeaders, sub) : null;
+          if (sub) band.hasSubheaders = true;
+        });
+        // Split labels (drawSplitLabel) need their column's widest code before their width is known.
+        s.nodes.forEach(function (n) {
+          if (n.split) n.column.codeWidth = Math.max(n.column.codeWidth || 0, n.codeWidth);
+        });
+        s.nodes.forEach(function (n) {
+          if (n.split) n.labelWidth = splitWidth(n, n.column.codeWidth);
+        });
+        s.nodes.forEach(function (n) {
+          n.column.width = Math.max(n.column.width, n.labelWidth);
+          if (n.lines.length === 1 && !n.root) pillH = Math.max(pillH, n.height);
+        });
+      });
+    });
     sections.forEach(function (s) {
-      s.nodes.forEach(function (n) { drawLabel(gNodes, n, s.index); });
-      s.columns.forEach(function (col) {
-        col.width = 0;
-        // A blue header: HEADER_BLUE text, or with headerPills INK text on a pill (headerPaint).
-        const blue = !!(col.header && col.header.blue && opts.blueHeaders);
-        col.headerEl = col.header
-          ? drawHeading(gHeaders, col.header.text, blue && !opts.headerPills ? HEADER_BLUE : INK,
-            HEADER_FONT_SIZE, "ga_header", blue && opts.headerPills ? headerPaint(col) : null)
-          : null;
-        const sub = col.headerEl && opts.subheaders && (opts.subheaders[s.index] || {})[col.key];
-        col.subEl = sub ? drawSubheading(gHeaders, sub) : null;
-        if (sub) hasSubheaders = true;
-      });
-      s.nodes.forEach(function (n) {
-        n.column.width = Math.max(n.column.width, n.labelWidth);
-        if (n.lines.length === 1 && !n.root) pillH = Math.max(pillH, n.height);
-      });
       s.nodes.forEach(function (n) {
         drawPillBox(n, n.column.width, paintOf(n));
         if (n.sense) drawSenseTag(n, paintOf(n));
       });
     });
 
-    // 2) Column centres, left to right across the sections: COLUMN_GAP (or the column's gapBefore)
-    // apart inside a section, SECTION_GAP between sections (pill edge to pill edge). A header may be
-    // wider than its pills and overhang the gaps (also into the previous section, above its pills), but
-    // is kept HEADER_MIN_GAP clear of the previous header and inside the margin.
-    let pillsEnd = MARGIN.left - SECTION_GAP;  // right pill edge so far
-    let headerEnd = -Infinity;                  // right header edge so far
-    sections.forEach(function (s) {
-      s.columns.forEach(function (col, i) {
-        const w = col.width;
-        const hw = Math.max(col.headerEl ? col.headerEl.width : 0, col.subEl ? col.subEl.width : 0);
-        const gap = i ? (col.gapBefore || COLUMN_GAP) : SECTION_GAP;
-        let x = Math.max(pillsEnd + gap + w / 2, MARGIN.left + Math.max(w, hw) / 2);
-        if (hw) x = Math.max(x, headerEnd + HEADER_MIN_GAP + hw / 2);
-        col.x = x;
-        pillsEnd = x + w / 2;
-        if (hw) headerEnd = x + hw / 2;
+    // 2) Column centres, per band left to right across its sections: COLUMN_GAP (or the column's
+    // gapBefore) apart inside a section, SECTION_GAP between sections (pill edge to pill edge). A header
+    // may be wider than its pills and overhang the gaps (also into the previous section, above its
+    // pills), but is kept HEADER_MIN_GAP clear of the previous header and inside the margin.
+    bands.forEach(function (band) {
+      let pillsEnd = MARGIN.left - SECTION_GAP;  // right pill edge so far
+      let headerEnd = -Infinity;                  // right header edge so far
+      band.sections.forEach(function (s) {
+        s.columns.forEach(function (col, i) {
+          const w = col.width;
+          const hw = Math.max(col.headerEl ? col.headerEl.width : 0, col.subEl ? col.subEl.width : 0);
+          const gap = i ? (col.gapBefore || COLUMN_GAP) : SECTION_GAP;
+          let x = Math.max(pillsEnd + gap + w / 2, MARGIN.left + Math.max(w, hw) / 2);
+          if (hw) x = Math.max(x, headerEnd + HEADER_MIN_GAP + hw / 2);
+          col.x = x;
+          pillsEnd = x + w / 2;
+          if (hw) headerEnd = x + hw / 2;
+        });
       });
-      s.left = s.columns[0].x - s.columns[0].width / 2;
-      s.right = pillsEnd;
+      band.right = Math.max(pillsEnd, headerEnd);
     });
-    const rightEnd = Math.max(pillsEnd, headerEnd);
+    const rightEnd = bands.reduce(function (max, band) { return Math.max(max, band.right); }, -Infinity);
 
-    // 3) Rows: every row set over the same span, ROW_PITCH per row of the one with the most rows. With
-    // opts.size, a larger span if the plot is too wide for its aspect ratio: the one that makes the
-    // plot's height (lowest pill, the detail lines under it, the margin) width / aspect.
-    // From the top: the title, the top lines' labels (their baseline where the headers' would be),
-    // the top lines, the headers.
+    // 3) Rows, per band: every row set over the same span, ROW_PITCH per row of the one with the most
+    // rows. With opts.size (one band), a larger span if the plot is too wide for its aspect ratio: the
+    // one that makes the plot's height (lowest pill, the detail lines under it, the margin) width /
+    // aspect. From the top: the title, then per band its top lines' labels (their baseline where the
+    // headers' would be), its top lines, its headers, its rows; each later band's first line (top-line
+    // labels or headers) BAND_GAP under the band above's bottom (its lowest pill, then its detail lines).
     const pillRoom = opts.headerPills ? HEADER_PILL_ROOM : 0;
     const titleY = MARGIN.top + pillRoom;
-    const topLabelY = opts.title ? titleY + TITLE_GAP + pillRoom : MARGIN.top + pillRoom;
-    const topRows = (opts.topLines || []).reduce(function (max, line) { return Math.max(max, line.row || 0); }, 0);
-    function topLineY(row) {
-      return topLabelY + TOP_LINE_DY + (row || 0) * TOP_LINE_STEP;
+    function topLineY(band, row) {
+      return band.topLabelY + TOP_LINE_DY + (row || 0) * TOP_LINE_STEP;
     }
-    const headerY = opts.topLines ? topLineY(topRows) + TOP_HEADER_GAP : topLabelY;
-    const nRows = sections.reduce(function (max, s) {
-      return s.rowSets.reduce(function (m, groups) { return Math.max(m, rowUnits(groups)); }, max);
-    }, 0);
-    const top = headerY + HEADER_GAP + (hasSubheaders ? SUBHEADER_ROOM : 0) + pillH / 2;
     const width = Math.ceil(rightEnd + MARGIN.right);
-    let span = nRows * ROW_PITCH;
-    function placeAll() {
-      sections.forEach(function (s) { placeRows(s, top, span); });
-    }
-    placeAll();
-    if (opts.size && span > 0) {
-      // Every row is top + (a fixed share of) span, so the plot's height is a rising function of span.
-      const nodes = [].concat.apply([], sections.map(function (s) { return s.nodes; }));
-      const shares = nodes.map(function (n) { return (n.y - top) / span; });
-      const below = (opts.details ? detailsDepth() : 0) + MARGIN.bottom;
-      const heightAt = function (sp) {
-        return nodes.reduce(function (h, n, i) { return Math.max(h, top + shares[i] * sp + n.bottomEdge); }, 0) + below;
-      };
-      const wanted = width * opts.size[1] / opts.size[0];
-      if (heightAt(span) < wanted) {
-        let lo = span;
-        let hi = span + wanted;  // the last rows move 1:1 with span, so this is always too tall
-        for (let k = 0; k < 40; k++) {
-          const mid = (lo + hi) / 2;
-          if (heightAt(mid) < wanted) lo = mid; else hi = mid;
-        }
-        span = lo;
-        placeAll();
+    bands.forEach(function (band, b) {
+      const above = bands[b - 1];
+      // The band's first baseline: its top lines' labels if it has any (no pill above them), else its
+      // headers'.
+      band.topLabelY = above ? above.plotBottom + detailsDepth(above.details) + BAND_GAP
+        : opts.title ? titleY + TITLE_GAP + pillRoom
+        : MARGIN.top + (band.topLines ? 0 : pillRoom);
+      const topRows = (band.topLines || []).reduce(function (max, line) { return Math.max(max, line.row || 0); }, 0);
+      const headerY = band.topLines ? topLineY(band, topRows) + TOP_HEADER_GAP + pillRoom : band.topLabelY;
+      const nRows = band.sections.reduce(function (max, s) {
+        return s.rowSets.reduce(function (m, groups) { return Math.max(m, rowUnits(groups)); }, max);
+      }, 0);
+      const top = headerY + HEADER_GAP + (band.hasSubheaders ? SUBHEADER_ROOM : 0) + pillH / 2;
+      let span = nRows * ROW_PITCH;
+      function placeAll() {
+        band.sections.forEach(function (s) { placeRows(s, top, span); });
       }
-    }
-    sections.forEach(function (s) {
-      s.nodes.forEach(function (n) {
-        n.x = n.column.x - (n.leftEdge + n.rightEdge) / 2;  // pill centred on its column
-        n.g.attr("transform", "translate(" + n.x + "," + n.y + ")");
+      placeAll();
+      if (opts.size && bands.length === 1 && span > 0) {
+        // Every row is top + (a fixed share of) span, so the plot's height is a rising function of span.
+        const nodes = [].concat.apply([], band.sections.map(function (s) { return s.nodes; }));
+        const shares = nodes.map(function (n) { return (n.y - top) / span; });
+        const below = detailsDepth(band.details) + MARGIN.bottom;
+        const heightAt = function (sp) {
+          return nodes.reduce(function (h, n, i) { return Math.max(h, top + shares[i] * sp + n.bottomEdge); }, 0) + below;
+        };
+        const wanted = width * opts.size[1] / opts.size[0];
+        if (heightAt(span) < wanted) {
+          let lo = span;
+          let hi = span + wanted;  // the last rows move 1:1 with span, so this is always too tall
+          for (let k = 0; k < 40; k++) {
+            const mid = (lo + hi) / 2;
+            if (heightAt(mid) < wanted) lo = mid; else hi = mid;
+          }
+          span = lo;
+          placeAll();
+        }
+      }
+      band.headerY = headerY;
+      band.plotBottom = 0;  // the lowest pill's bottom edge
+      band.sections.forEach(function (s) {
+        s.nodes.forEach(function (n) {
+          n.x = n.column.x - (n.leftEdge + n.rightEdge) / 2;  // pill centred on its column
+          n.g.attr("transform", "translate(" + n.x + "," + n.y + ")");
+          band.plotBottom = Math.max(band.plotBottom, n.y + n.bottomEdge);
+        });
       });
     });
 
@@ -1128,13 +1352,16 @@
       });
     });
 
-    // 5) Headers, centred over their column (subheaders under them); the title, centred over the plot.
-    sections.forEach(function (s) {
-      s.columns.forEach(function (col) {
-        if (!col.headerEl) return;
-        col.headerEl.el.attr("x", col.x).attr("y", headerY);
-        if (col.headerEl.pill) drawHeadingPill(col.headerEl);
-        if (col.subEl) placeSubheading(col);
+    // 5) Headers, centred over their column (subheaders under them) on their band's header line; the
+    // title, centred over the plot.
+    bands.forEach(function (band) {
+      band.sections.forEach(function (s) {
+        s.columns.forEach(function (col) {
+          if (!col.headerEl) return;
+          col.headerEl.el.attr("x", col.x).attr("y", band.headerY);
+          if (col.headerEl.pill) drawHeadingPill(col.headerEl);
+          if (col.subEl) placeSubheading(col);
+        });
       });
     });
     if (opts.title) {
@@ -1144,48 +1371,62 @@
       if (title.pill) drawHeadingPill(title);
     }
 
-    // 6) Lines above the headers (opts.topLines, the first section's columns) and the sense key over
-    // its column (opts.senseKey: that column's key, in the last section).
-    if (opts.topLines) {
+    // 6) Each band's lines above its headers (band.topLines, with end ticks, over the end columns'
+    // headers too, see lineSpan; a line in its `side`'s SIDE_PAINT stroke, else INK; labels in
+    // opts.topLineFont) and the sense key over its column
+    // (opts.senseKey: that column's key, in the last section, so in the last band).
+    const last = bands[bands.length - 1];
+    bands.forEach(function (band) {
+      if (!band.topLines) return;
       const gTop = svg.append("g").attr("class", "ga_top_lines");
-      opts.topLines.forEach(function (line) {
-        const from = columnOf(sections[0], line.from);
-        const to = columnOf(sections[0], line.to);
-        if (!from || !to) return;
-        const y = topLineY(line.row);
+      band.topLines.forEach(function (line) {
+        const span = lineSpan(band.sections, line, true);
+        if (!span) return;
+        const y = topLineY(band, line.row);
         const paint = SIDE_PAINT[line.side];
-        drawLabelledLine(gTop, from.x - from.width / 2, to.x + to.width / 2, y, line.label, y - TOP_LINE_DY,
-          { color: paint ? paint.stroke : INK, bold: true, size: TOP_LINE_FONT_SIZE });
+        drawLabelledLine(gTop, span.x1, span.x2, y, line.label, y - TOP_LINE_DY,
+          Object.assign({ color: paint ? paint.stroke : INK, ticks: LINE_TICK }, opts.topLineFont));
       });
-    }
+    });
     if (opts.senseKey) {
       const col = columnOf(sections[sections.length - 1], opts.senseKey);
-      if (col) drawSenseKey(gHeaders, col.x + col.width / 2, col.width, pillH, headerY);
+      if (col) drawSenseKey(gHeaders, col.x + col.width / 2, col.width, pillH, last.headerY);
     }
 
-    // 7) The bottom arrow (opts.bottomArrow, the first section's columns) and DETAIL_LINES under the
-    // trees.
-    let bottom = 0;
-    sections.forEach(function (s) {
-      s.nodes.forEach(function (n) { bottom = Math.max(bottom, n.y + n.bottomEdge); });
-    });
+    // 7) The bottom arrow (opts.bottomArrow, the last band's first section's columns) and each band's
+    // detail lines under its trees (the last band's under the arrow).
+    let bottom = last.plotBottom;
     if (opts.bottomArrow) {
-      const from = nodeOf(sections[0], opts.bottomArrow.from);
-      const to = nodeOf(sections[0], opts.bottomArrow.to);
+      const from = columnOf(last.sections[0], opts.bottomArrow.from);
+      const to = columnOf(last.sections[0], opts.bottomArrow.to);
       if (from && to) {
         const y = bottom + BOTTOM_ARROW_GAP;
-        // Pills are centred on their column; n.bottomEdge is relative to the node's row.
-        bottom = drawArrow(svg.append("g").attr("class", "ga_bottom_arrow"), [
-          [from.column.x, from.y + from.bottomEdge + ARROW_PAD],
-          [from.column.x, y],
-          [to.column.x, y],
-          [to.column.x, to.y + to.bottomEdge + ARROW_PAD],
-        ], opts.bottomArrow.label);
+        const barY = bottom + ARROW_BAR_GAP;
+        const paint = SIDE_PAINT[opts.bottomArrow.side];
+        const color = paint ? paint.stroke : INK;
+        const g = svg.append("g").attr("class", "ga_bottom_arrow");
+        drawArrowBar(g, from, barY, color);
+        drawArrowBar(g, to, barY, color);
+        // The label centred in the room between the two bars (on the bottom stretch's middle it would
+        // run under a bar's tick).
+        const left = from.x < to.x ? from : to;
+        const right = left === from ? to : from;
+        const labelX = (left.x + arrowBarHalf(left) + right.x - arrowBarHalf(right)) / 2;
+        // The head's tip on the `to` bar's underside.
+        bottom = drawArrow(g, [
+          [from.x, barY],
+          [from.x, y],
+          [to.x, y],
+          [to.x, barY + DETAIL_LINE_WIDTH / 2],
+        ], opts.bottomArrow.label, { color: color, bold: true, size: TOP_LINE_FONT_SIZE }, labelX);
       }
     }
-    if (opts.details) {
-      bottom = drawDetails(svg.append("g").attr("class", "ga_details"), sections, bottom);
-    }
+    bands.forEach(function (band) {
+      if (!band.details) return;
+      const g = svg.append("g").attr("class", "ga_details");
+      if (band === last) bottom = drawDetails(g, band.sections, bottom, band.details);
+      else drawDetails(g, band.sections, band.plotBottom, band.details);
+    });
 
     // 8) Size (used by the exports) + viewBox (lets the page CSS shrink it to fit): the plot's own,
     // or opts.size with the plot scaled to fit it (centred across if it's still too tall).
@@ -1207,7 +1448,7 @@
 
   // A labelled line from x1 to x2 at `y` (DETAIL_LINE_WIDTH), its label centred on baseline `labelY`,
   // over or under it. `style` (optional): color (line and label, default INK), bold and size (the
-  // label's, default DETAIL_FONT_SIZE).
+  // label's, default DETAIL_FONT_SIZE), ticks (end ticks reaching that far above and below; none if 0).
   function drawLabelledLine(g, x1, x2, y, label, labelY, style) {
     const color = (style && style.color) || INK;
     g.append("line")
@@ -1216,12 +1457,23 @@
       .style("stroke", color)
       .style("stroke-width", DETAIL_LINE_WIDTH + "px")
       .style("stroke-linecap", "round");
+    // style.ticks: an end tick at each end, that far above and below the line ("|---|", an interval).
+    if (style && style.ticks) {
+      [x1, x2].forEach(function (x) {
+        g.append("line")
+          .attr("class", "ga_line_tick")
+          .attr("x1", x).attr("y1", y - style.ticks)
+          .attr("x2", x).attr("y2", y + style.ticks)
+          .style("stroke", color)
+          .style("stroke-width", DETAIL_LINE_WIDTH + "px");
+      });
+    }
     if (label) drawLineLabel(g, (x1 + x2) / 2, labelY, label, style);
   }
 
-  // A line's label, centred on x with its baseline at y. `style` as drawLabelledLine's.
+  // A line's label, centred on x with its baseline at y. `style` as drawLabelledLine's. Returns it.
   function drawLineLabel(g, x, y, label, style) {
-    g.append("text")
+    return g.append("text")
       .attr("x", x)
       .attr("y", y)
       .attr("text-anchor", "middle")
@@ -1232,11 +1484,65 @@
       .text(label);
   }
 
-  // A dashed (ARROW_DASH) arrow along `points` ([x, y], tail first; horizontal and vertical stretches),
-  // with a filled ARROW_HEAD at the last point, pointing along the last stretch, and its label centred
-  // over the longest horizontal stretch (TOP_LINE_DY above it, as the top lines'). Returns the arrow's
-  // bottom.
-  function drawArrow(g, points, label) {
+  // The stroke-dasharray for a dashed line `length` long: ARROW_DASH stretched (or squeezed) a little so
+  // the line starts and ends with a whole dash (k dashes and gaps, then a last dash).
+  function wholeDashes(length) {
+    const period = ARROW_DASH[0] + ARROW_DASH[1];
+    const k = Math.max(0, Math.round((length - ARROW_DASH[0]) / period));
+    const scale = length / (k * period + ARROW_DASH[0]);
+    return ARROW_DASH.map(function (v) { return Math.round(v * scale * 100) / 100; }).join(" ");
+  }
+
+  // Half the width of the bottom arrow's bar under column `col`: the straight bottom edge of the
+  // column's pills (their width minus the rounded ends).
+  function arrowBarHalf(col) {
+    return col.width / 2 - PILL_RX;
+  }
+
+  // The bottom arrow's bar under column `col` at `y`: solid, arrowBarHalf either side of the column's
+  // centre, with LINE_TICK ends; in `color`.
+  function drawArrowBar(g, col, y, color) {
+    const half = arrowBarHalf(col);
+    drawLabelledLine(g, col.x - half, col.x + half, y, null, 0, { color: color, ticks: LINE_TICK });
+  }
+
+  // An SVG path along `points` ([x, y]) with each corner rounded: a cubic curve (control points
+  // CORNER_K of the radius along each stretch, as round as a quarter circle; the trees' links are cubic
+  // curves too) from `radius` before the corner to `radius` after it. The radius is cut down where a
+  // stretch is too short: an end stretch gives all its length to its one corner, a middle stretch half
+  // to each.
+  function roundedPath(points, radius) {
+    const n = points.length;
+    function stretch(i) {  // from points[i] to points[i + 1]: its length and unit vector
+      const dx = points[i + 1][0] - points[i][0];
+      const dy = points[i + 1][1] - points[i][1];
+      const len = Math.hypot(dx, dy) || 1;
+      return { len: len, ux: dx / len, uy: dy / len };
+    }
+    let d = "M" + points[0][0] + "," + points[0][1];
+    for (let i = 1; i + 1 < n; i++) {
+      const a = stretch(i - 1);
+      const b = stretch(i);
+      const r = Math.min(radius, i === 1 ? a.len : a.len / 2, i + 2 === n ? b.len : b.len / 2);
+      const v = points[i];
+      const p = [v[0] - a.ux * r, v[1] - a.uy * r];
+      const q = [v[0] + b.ux * r, v[1] + b.uy * r];
+      const k = CORNER_K * r;
+      d += "L" + p[0] + "," + p[1] +
+        "C" + (p[0] + a.ux * k) + "," + (p[1] + a.uy * k) + " " +
+        (q[0] - b.ux * k) + "," + (q[1] - b.uy * k) + " " + q[0] + "," + q[1];
+    }
+    return d + "L" + points[n - 1][0] + "," + points[n - 1][1];
+  }
+
+  // A dashed (ARROW_DASH) arrow along `points` ([x, y], tail first; horizontal and vertical stretches,
+  // the corners rounded by ARROW_CORNER), with a filled ARROW_HEAD at the last point, pointing along
+  // the last stretch (straight: the rounding stops at the head's base), and its label centred
+  // over the longest horizontal stretch (TOP_LINE_DY above it, as the top lines'), or centred on
+  // `labelX` if given. `style` as drawLabelledLine's (color for the arrow and its label, bold and size
+  // for the label). Returns the arrow's bottom.
+  function drawArrow(g, points, label, style, labelX) {
+    const color = (style && style.color) || INK;
     const tip = points[points.length - 1];
     const prev = points[points.length - 2];
     const len = Math.hypot(tip[0] - prev[0], tip[1] - prev[1]) || 1;
@@ -1244,19 +1550,20 @@
     const uy = (tip[1] - prev[1]) / len;
     const base = [tip[0] - ux * ARROW_HEAD, tip[1] - uy * ARROW_HEAD];
     const half = 0.45 * ARROW_HEAD;
-    // Drawn from the head's base back to the tail, so the dashes start whole at the head.
+    // Drawn from the head's base back to the tail, its corners rounded (roundedPath), whole dashes at
+    // both ends (wholeDashes, from the path's own length).
     const line = [base].concat(points.slice(0, -1).reverse());
-    g.append("path")
-      .attr("d", "M" + line.map(function (p) { return p[0] + "," + p[1]; }).join("L"))
+    const path = g.append("path")
+      .attr("d", roundedPath(line, ARROW_CORNER))
       .style("fill", "none")
-      .style("stroke", INK)
-      .style("stroke-width", DETAIL_LINE_WIDTH + "px")
-      .style("stroke-dasharray", ARROW_DASH);
+      .style("stroke", color)
+      .style("stroke-width", DETAIL_LINE_WIDTH + "px");
+    path.style("stroke-dasharray", wholeDashes(path.node().getTotalLength()));
     g.append("path")
       .attr("d", "M" + tip[0] + "," + tip[1] +
         "L" + (base[0] - uy * half) + "," + (base[1] + ux * half) +
         "L" + (base[0] + uy * half) + "," + (base[1] - ux * half) + "Z")
-      .style("fill", INK)
+      .style("fill", color)
       .style("stroke", "none");
     let widest = null;
     for (let i = 0; i + 1 < points.length; i++) {
@@ -1266,67 +1573,99 @@
         widest = { w: Math.abs(b[0] - a[0]), x: (a[0] + b[0]) / 2, y: a[1] };
       }
     }
-    if (label && widest) drawLineLabel(g, widest.x, widest.y - TOP_LINE_DY, label);
+    if (label && widest) drawLineLabel(g, labelX === undefined ? widest.x : labelX, widest.y - TOP_LINE_DY, label, style);
     return Math.max.apply(null, points.map(function (p) { return p[1]; })) + DETAIL_LINE_WIDTH / 2;
   }
 
-  // The room DETAIL_LINES take under the plot's lowest pill (down to their lowest label), as
-  // drawDetails draws them.
-  function detailsDepth() {
-    const rows = DETAIL_LINES.reduce(function (max, line) { return Math.max(max, line.row); }, -1);
+  // The room detail `lines` (as DETAIL_LINES; none if unset) take under the plot's lowest pill (down
+  // to their lowest label), as drawDetails draws them.
+  function detailsDepth(lines) {
+    const rows = (lines || []).reduce(function (max, line) { return Math.max(max, line.row); }, -1);
     return rows < 0 ? 0 : DETAIL_TOP + rows * DETAIL_STEP + DETAIL_LABEL_DY + 0.3 * DETAIL_FONT_SIZE;
   }
 
-  // DETAIL_LINES below `plotBottom`: each from the left pill edge of tree `from` (or of its column
-  // `fromColumn`) to the right pill edge of tree `to` (or of its column `toColumn`), with its label
-  // centred under it; returns the new bottom (under the lowest label).
-  function drawDetails(g, sections, plotBottom) {
+  // Detail `lines` (DETAIL_LINES) below `plotBottom`, `from`/`to` counting `sections`: each from the left pill edge of tree `from` (or of its column
+  // `fromColumn`) to the right pill edge of tree `to` (or of its column `toColumn`), with LINE_TICK ends
+  // and its label centred under it. A line with `runOn` runs on to the right up to SECTION_GAP (the
+  // gap between two trees, so between two lines that end at them) before the next line of its row. A
+  // line still shorter than its label plus DETAIL_LABEL_PAD either side runs on until the label fits
+  // (user, 2026-12-09: "Has 7TM & helix 8" stuck out of the superfamily root's line). Returns the new
+  // bottom (under the lowest label).
+  function drawDetails(g, sections, plotBottom, lines) {
     let bottom = plotBottom;
-    DETAIL_LINES.forEach(function (line) {
-      const from = sections[line.from];
-      const to = sections[line.to];
-      if (!from || !to) return;
-      const startColumn = columnOf(from, line.fromColumn);
-      const endColumn = columnOf(to, line.toColumn);
-      const x1 = startColumn ? startColumn.x - startColumn.width / 2 : from.left;
-      const x2 = endColumn ? endColumn.x + endColumn.width / 2 : to.right;
-      const y = plotBottom + DETAIL_TOP + line.row * DETAIL_STEP;
-      drawLabelledLine(g, x1, x2, y, line.label, y + DETAIL_LABEL_DY);
-      bottom = Math.max(bottom, y + DETAIL_LABEL_DY + 0.3 * DETAIL_FONT_SIZE);
+    const placed = [];
+    lines.forEach(function (line) {
+      const span = lineSpan(sections, line);
+      if (!span) return;
+      placed.push({ line: line, x1: span.x1, x2: span.x2, y: plotBottom + DETAIL_TOP + line.row * DETAIL_STEP });
+    });
+    placed.forEach(function (p) {
+      if (p.line.runOn) {
+        const next = placed.reduce(function (min, q) {
+          return q.line.row === p.line.row && q.x1 > p.x1 ? Math.min(min, q.x1) : min;
+        }, Infinity);
+        if (next < Infinity) p.x2 = Math.max(p.x2, next - SECTION_GAP);
+      }
+      const label = drawLineLabel(g, 0, p.y + DETAIL_LABEL_DY, p.line.label);
+      p.x2 = Math.max(p.x2, p.x1 + label.node().getBBox().width + 2 * DETAIL_LABEL_PAD);
+      label.attr("x", (p.x1 + p.x2) / 2);
+      drawLabelledLine(g, p.x1, p.x2, p.y, null, 0, { ticks: LINE_TICK });
+      bottom = Math.max(bottom, p.y + DETAIL_LABEL_DY + 0.3 * DETAIL_FONT_SIZE);
     });
     return bottom;
   }
 
   // ---------- Figures ----------
-  // One entry per sub-tab (data-ga-figure in the template): its plot div, SVG id, file name, parts and
-  // render options. The abstract always has its headers on pills (headerPills; false would draw them as
-  // blue text, no longer offered since 2026-12-08). Figure 1 is always in colour (its "Black" option was
-  // dropped on 2026-12-07).
+  // One entry per sub-tab (data-ga-figure in the template): its plot div, SVG id, export file name
+  // (after the sub-tab's name since 2026-12-09; were classification_overview and detailed_overview),
+  // render options and parts (`build`: its bands, see render). The abstract always has its headers on
+  // pills (headerPills; false would draw them as blue text, no longer offered since 2026-12-08). Figure 1
+  // is always in colour (its "Black" option was dropped on 2026-12-07).
   const FIGURES = {
     abstract: {
       host: "ga_plot_abstract",
       svgId: "ga_svg_abstract",
-      file: "classification_overview",
+      file: "graphical_abstract",
       title: TITLE,
       blueHeaders: true,
       headerPills: true,
-      details: true,
       size: ABSTRACT_SIZE,
       subheaders: SUBHEADERS,
-      build: function (rows) { return [buildHomology(), buildLigand(rows), buildModality()]; },
+      build: function (rows) {
+        return [{ sections: [buildHomology(), buildLigand(rows), buildModality()], details: DETAIL_LINES }];
+      },
     },
     figure1: {
       host: "ga_plot_figure1",
       svgId: "ga_svg_figure1",
-      file: "detailed_overview",
+      file: "unified",
       title: "",
       blueHeaders: false,
-      details: false,
       sideColors: true,
-      topLines: FIGURE1_TOP_LINES,
+      topLineFont: { bold: true, size: TOP_LINE_FONT_SIZE },
       bottomArrow: FIGURE1_BOTTOM_ARROW,
       senseKey: "ligandome",
-      build: function (rows) { return [buildFigure1(rows)]; },
+      build: function (rows) { return [{ sections: [buildFigure1(rows)], topLines: FIGURE1_TOP_LINES }]; },
+    },
+    // The abstract's trees and the sense tree in a 2x2 grid, at the plot's own size, without the title
+    // or detail lines (user, 2026-12-09), with SIDE_TOP_LINES over each row's headers (user, 2026-12-10).
+    // headerColors is set by the sub-tab's "Colours" toggle (data-ga-colors; off on load), and the
+    // downloads are then named file + "_header_colours".
+    side: {
+      host: "ga_plot_side",
+      svgId: "ga_svg_side",
+      file: "side_by_side",
+      title: "",
+      blueHeaders: true,
+      headerPills: true,
+      subheaders: SUBHEADERS,
+      topLineFont: { size: DETAIL_FONT_SIZE },
+      build: function (rows) {
+        return [
+          { sections: [buildHomology(), buildSense()], topLines: SIDE_TOP_LINES[0] },
+          { sections: [buildLigand(rows), buildModality()], topLines: SIDE_TOP_LINES[1] },
+        ];
+      },
     },
   };
 
@@ -1368,7 +1707,7 @@
   // ---------- Wiring ----------
   $(function () {
     // getBBox needs a visible pane, so (re)draw whenever the tab or a sub-tab is shown. It's the page's
-    // first tab ("Overview"), so open it on load (done here rather than with class="active" in the
+    // first tab ("All categories"), so open it on load (done here rather than with class="active" in the
     // template, so deleting this file leaves the page's own first tab active again).
     const tabLink = $('a[href="#tab-graphical-abstract"]');
     tabLink.on("shown.bs.tab", showActive);
@@ -1381,11 +1720,22 @@
       const figure = FIGURES[$(this).attr("data-ga-figure")];
       const svg = figure && document.getElementById(figure.svgId);
       if (!svg || !window.GPCRomeSvgExport) return;
+      const file = figure.file + (figure.headerColors ? "_header_colours" : "");
       if ($(this).attr("data-ga-download") === "png") {
-        window.GPCRomeSvgExport.downloadSvgAsPng(svg, figure.file + ".png", PNG_SCALE);
+        window.GPCRomeSvgExport.downloadSvgAsPng(svg, file + ".png", PNG_SCALE);
       } else {
-        window.GPCRomeSvgExport.downloadSvg(svg, figure.file + ".svg");
+        window.GPCRomeSvgExport.downloadSvg(svg, file + ".svg");
       }
+    });
+
+    // A figure's "Colours" toggle (user, 2026-12-10, the side-by-side's): "on" draws its pills and
+    // links in their column's header colours (render's headerColors).
+    $("#tab-graphical-abstract").on("click", "button[data-ga-colors]", function () {
+      const key = $(this).attr("data-ga-figure");
+      if (!FIGURES[key]) return;
+      FIGURES[key].headerColors = $(this).attr("data-ga-colors") === "on";
+      $(this).addClass("active").siblings("button[data-ga-colors]").removeClass("active");
+      showFigure(key);
     });
   });
 })(window, document);

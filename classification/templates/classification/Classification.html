@@ -10,21 +10,24 @@
   .tab-pane { margin-top: 20px; }
   .dt-center th, .dt-center td { text-align: center; vertical-align: middle; }
 
-  /* Bootstrap tables default to vertical-align: top; override for merged cells */
-  #classesTable.table > tbody > tr > td,
-  #classesTable.table > tbody > tr > th {
+  /* Bootstrap tables default to vertical-align: top; override for merged cells (both Classes tables) */
+  .classes-table.table > tbody > tr > td,
+  .classes-table.table > tbody > tr > th {
     vertical-align: middle !important;
   }
 
   /* Applied by JS: per-column striping that respects rowspans */
-  #classesTable td.classes-col-grey {
+  .classes-table td.classes-col-grey {
     background-color: rgba(0, 0, 0, 0.03) !important;
   }
 
   /* Center headers for all tables (vertical and horizontal) */
+  /* By id: a class selector loses to DataTables' table.dataTable thead th {text-align: left} */
   #classesTable thead th,
+  #nonHumanClassesTable thead th,
   #ligandTypeTable thead th,
-  #rfTable thead th {
+  #rfTable thead th,
+  #senseTable thead th {
     text-align: center;
     vertical-align: middle;
   }
@@ -76,7 +79,7 @@
 
   <ul class="nav nav-tabs" role="tablist">
     {# === GRAPHICAL ABSTRACT (temporary; remove with static/home/js/classification/graphical_abstract.js, which also opens this tab on load) === #}
-    <li><a href="#tab-graphical-abstract" data-toggle="tab">Overview</a></li>
+    <li><a href="#tab-graphical-abstract" data-toggle="tab">All categories</a></li>
     {# === /GRAPHICAL ABSTRACT === #}
     <li class="active"><a href="#tab-classes" data-toggle="tab">GPCR classes</a></li>
     <li><a href="#tab-families" data-toggle="tab">Receptor families</a></li>
@@ -86,22 +89,50 @@
 
   <div class="tab-content">
 
-    <!-- ========== 1) CLASSES (Static table) ========== -->
+    <!-- ========== 1) CLASSES (static tables behind Human / Non-human pills; Classification.HUMAN_ and
+         NON_HUMAN_CLASSES_TABLE_DATA) ========== -->
     <div role="tabpanel" class="tab-pane active" id="tab-classes">
       <div class="row class-wrapper">
         <div class="col-sm-10 col-sm-offset-1">
-          <table id="classesTable" class="table table-bordered dt-center" width="100%">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>GRAFS-SOFTV name</th>
-                <th>In human<br>(if not, other species)</th>
-                <th>Non-sensory share</th>
-                <th>Sensory function</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+
+          <ul class="nav nav-pills" role="tablist">
+            <li class="active"><a href="#classes-human" data-toggle="tab">Human</a></li>
+            <li><a href="#classes-non-human" data-toggle="tab">Non-human</a></li>
+          </ul>
+
+          <div class="tab-content" style="margin-top:15px;">
+            <div role="tabpanel" class="tab-pane active" id="classes-human">
+              <table id="classesTable" class="table table-bordered dt-center classes-table" width="100%">
+                <thead>
+                  <tr>
+                    <th>A-V<br>code</th>
+                    <th>GRAFS+<br>name</th>
+                    <th>Prototypic<br>receptor(s)<br>(most studied)</th>
+                    <th>Non-sensory<br>share</th>
+                    <th>Sensory function</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+
+            <div role="tabpanel" class="tab-pane" id="classes-non-human">
+              <table id="nonHumanClassesTable" class="table table-bordered dt-center classes-table" width="100%">
+                <thead>
+                  <tr>
+                    <th>A-V<br>code</th>
+                    <th>GRAFS+<br>name</th>
+                    <th>Receptor families</th>
+                    <th>Prototypic<br>receptor(s)<br>(most studied)</th>
+                    <th>Species</th>
+                    <th>Sensory function</th>
+                    <th>Classification reference</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
 
         </div>
       </div>
@@ -220,32 +251,55 @@
       </div>
     </div>
 
-    <!-- ========== 4) SENSE (Static table) ========== -->
+    <!-- ========== 4) SENSE (static table + tree sub-tabs; both from Classification.SENSE_TABLE_DATA) ========== -->
     <div role="tabpanel" class="tab-pane" id="tab-sense">
       <div class="row class-wrapper">
         <div class="col-sm-10 col-sm-offset-1">
-          <table id="senseTable" class="table table-bordered dt-center" width="100%">
-            <thead>
-              <tr>
-                <th>Sense</th>
-                <th>Found in class</th>
-                <th>Found in family</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+
+          <ul class="nav nav-pills" role="tablist">
+            <li class="active"><a href="#sense-table" data-toggle="tab">Table</a></li>
+            <li><a href="#sense-tree" data-toggle="tab" data-tree-selection="Senses">Tree</a></li>
+            <li><a href="#sense-tree" data-toggle="tab" data-tree-selection="Senses2">Tree - version 2</a></li>
+          </ul>
+
+          <div class="tab-content" style="margin-top:15px;">
+            <div role="tabpanel" class="tab-pane active" id="sense-table">
+              <table id="senseTable" class="table table-bordered dt-center" width="100%">
+                <thead>
+                  <tr>
+                    <th>Sense</th>
+                    <th>Mediated by class</th>
+                    <th>Mediated by receptor family</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+
+            <!-- Sense trees (both Tree pills): hosts #levels_tree_content while one is shown. Ladder trees (tree.js
+                 custom_draw_ladder) from a "Sense" root pill. Tree: Sense -> sense -> Class / Receptor family (one column
+                 further right); version 2: Sense -> sense -> Class and Receptor family, in one column -->
+
+            <div role="tabpanel" class="tab-pane" id="sense-tree"></div>
+          </div>
+
         </div>
       </div>
     </div>
 
     {# === GRAPHICAL ABSTRACT (temporary; remove with static/home/js/classification/graphical_abstract.js) === #}
     <div role="tabpanel" class="tab-pane" id="tab-graphical-abstract" data-receptors-url="{% url 'gpcr_list_table_cached' %}">
+      {# The figure's classes ({code, name}; see Classification.ABSTRACT_NON_HUMAN_CLASS_KEYS) #}
+      <script type="application/json" id="classesRowsJson">{{ abstract_classes_rows|safe }}</script>
+      {# The side-by-side figure's sense tree (Classification.SENSE_TABLE_DATA) #}
+      <script type="application/json" id="abstractSenseRowsJson">{{ abstract_sense_rows|safe }}</script>
       <style>
         .ga_plot svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
       </style>
       <ul class="nav nav-pills" role="tablist" style="margin-top: 20px;">
-        <li class="active"><a href="#ga-pane-abstract" data-toggle="tab" data-ga-figure="abstract">Classification overview</a></li>
-        <li><a href="#ga-pane-figure1" data-toggle="tab" data-ga-figure="figure1">Detailed overview</a></li>
+        <li class="active"><a href="#ga-pane-abstract" data-toggle="tab" data-ga-figure="abstract">Graphical abstract</a></li>
+        <li><a href="#ga-pane-figure1" data-toggle="tab" data-ga-figure="figure1">Unified</a></li>
+        <li><a href="#ga-pane-side" data-toggle="tab" data-ga-figure="side">Side-by-side</a></li>
       </ul>
       <div class="tab-content">
         <div role="tabpanel" class="tab-pane active" id="ga-pane-abstract">
@@ -280,6 +334,29 @@
           </div>
           <div id="ga_plot_figure1" class="ga_plot"></div>
         </div>
+        <div role="tabpanel" class="tab-pane" id="ga-pane-side">
+          <div class="tree-toolbar" style="margin: 16px 0;">
+            <div>
+              <div class="tree-controls-label">Download</div>
+              <div class="btn-group">
+                <button type="button" class="btn btn-primary btn-sm" data-ga-download="svg" data-ga-figure="side">
+                  <span class="glyphicon glyphicon-download"></span> SVG
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" data-ga-download="png" data-ga-figure="side">
+                  <span class="glyphicon glyphicon-download"></span> PNG
+                </button>
+              </div>
+            </div>
+            <div>
+              <div class="tree-controls-label">Colours</div>
+              <div class="btn-group">
+                <button type="button" class="btn btn-default btn-sm active" data-ga-colors="off" data-ga-figure="side">Black</button>
+                <button type="button" class="btn btn-default btn-sm" data-ga-colors="on" data-ga-figure="side">Header colours</button>
+              </div>
+            </div>
+          </div>
+          <div id="ga_plot_side" class="ga_plot"></div>
+        </div>
       </div>
     </div>
     {# === /GRAPHICAL ABSTRACT === #}
@@ -293,14 +370,16 @@
 <script src="{% static 'home/js/NorgesDTFilterBuilder.new.js' %}"></script>
 
 {# JSON payloads (avoid Django template syntax inside JS) #}
-<script type="application/json" id="classesRowsJson">{{ classes_rows|safe }}</script>
+<script type="application/json" id="classesHumanRowsJson">{{ classes_human_rows|safe }}</script>
+<script type="application/json" id="classesNonHumanRowsJson">{{ classes_non_human_rows|safe }}</script>
 <script type="application/json" id="ligandTypeRowsJson">{{ ligand_type_rows|safe }}</script>
 <script type="application/json" id="senseRowsJson">{{ sense_rows|safe }}</script>
 <script type="application/json" id="rfRowsJson">{{ rf_rows|safe }}</script>
 
 <script>
   // backbone data from Django
-  var classesRows     = JSON.parse(document.getElementById('classesRowsJson').textContent || '[]');
+  var classesHumanRows    = JSON.parse(document.getElementById('classesHumanRowsJson').textContent || '[]');
+  var classesNonHumanRows = JSON.parse(document.getElementById('classesNonHumanRowsJson').textContent || '[]');
   var ligandTypeRows  = JSON.parse(document.getElementById('ligandTypeRowsJson').textContent || '[]');
   var senseRows       = JSON.parse(document.getElementById('senseRowsJson').textContent || '[]');
   var rfRows          = JSON.parse(document.getElementById('rfRowsJson').textContent || '[]');
@@ -309,73 +388,32 @@
 
     // --- 1) DataTables ---
 
-    // Classes table - no sorting, curated row order
-    var classesDT = $('#classesTable').DataTable({
-      data: classesRows,
-      columns: [
-        { data: 'code' },
-        { data: 'name' },
-        { data: 'species' },
-        { data: 'non_sensory_share' },
-        { data: 'sensory_function' }
-      ],
-      paging: false,
-      searching: false,
-      ordering: false,  // Disable sorting
-      info: false,
-      autoWidth: false,
-      dom: 't'
-    });
-
-    // Merge consecutive identical (non-empty) cell values across columns
-    function mergeConsecutiveCells($table) {
-      var $tbody = $table.find('tbody');
-      var $rows = $tbody.find('tr');
+    // An empty cell continues the cell above it: merge them into one cell spanning the rows (the Classes
+    // tables' curated rows mark merged cells this way, as in the manuscript tables).
+    function mergeEmptyCells($table) {
+      var $rows = $table.find('tbody tr');
       if ($rows.length === 0) return;
-
-      // Reset any previous merging
-      $rows.each(function() {
-        $(this).children('td').each(function() {
-          $(this).attr('rowspan', 1).show();
-        });
-      });
-
       var colCount = $rows.first().children('td').length;
       for (var colIdx = 0; colIdx < colCount; colIdx++) {
-        var spanStartIdx = 0;
-        var spanCount = 1;
-
-        function cellText($cell) {
-          return ($cell.text() || '').replace(/\s+/g, ' ').trim();
-        }
-
-        for (var i = 1; i <= $rows.length; i++) {
-          var $prevCell = $rows.eq(i - 1).children('td').eq(colIdx);
-          var prevText = cellText($prevCell);
-
-          var currText = null;
-          if (i < $rows.length) {
-            var $currCell = $rows.eq(i).children('td').eq(colIdx);
-            currText = cellText($currCell);
-          }
-
-          // Only merge non-empty identical text
-          if (i < $rows.length && prevText !== '' && prevText === currText) {
-            spanCount += 1;
-            $rows.eq(i).children('td').eq(colIdx).hide();
+        var $start = null;
+        var span = 1;
+        $rows.each(function () {
+          var $cell = $(this).children('td').eq(colIdx);
+          if ($start && ($cell.text() || '').trim() === '') {
+            span += 1;
+            $cell.hide();
+            $start.attr('rowspan', span);
           } else {
-            if (spanCount > 1) {
-              $rows.eq(spanStartIdx).children('td').eq(colIdx).attr('rowspan', spanCount);
-            }
-            spanStartIdx = i;
-            spanCount = 1;
+            $start = $cell;
+            span = 1;
           }
-        }
+        });
       }
     }
 
     // Per-column striping that respects merged cells (rowspans).
-    // Each column starts with grey at its first visible cell, then alternates by visible blocks.
+    // Each column starts with grey at its first cell, then alternates by merged blocks. A cell hidden by a
+    // merge is skipped; the check is on the cell itself, so a table in a hidden pane (Non-human) is striped too.
     function applyPerColumnStriping($table) {
       var $rows = $table.find('tbody tr');
       if ($rows.length === 0) return;
@@ -391,8 +429,8 @@
           var $cell = $(this).children('td').eq(colIdx);
           if ($cell.length === 0) return;
 
-          // Only stripe the first visible cell of a rowspan block
-          if ($cell.is(':visible')) {
+          // Only stripe the first cell of a rowspan block
+          if ($cell.css('display') !== 'none') {
             if (makeGrey) $cell.addClass('classes-col-grey');
             makeGrey = !makeGrey;
           }
@@ -400,13 +438,25 @@
       }
     }
 
-    // Apply once after initial render, and again on draw (safety)
-    mergeConsecutiveCells($('#classesTable'));
-    applyPerColumnStriping($('#classesTable'));
-    classesDT.on('draw', function() {
-      mergeConsecutiveCells($('#classesTable'));
-      applyPerColumnStriping($('#classesTable'));
-    });
+    // Classes tables (Human / Non-human pills) - no sorting, curated row order, merged cells
+    function initClassesTable($table, rows, fields) {
+      $table.DataTable({
+        data: rows,
+        columns: fields.map(function (field) { return { data: field }; }),
+        paging: false,
+        searching: false,
+        ordering: false,
+        info: false,
+        autoWidth: false,
+        dom: 't'
+      });
+      mergeEmptyCells($table);
+      applyPerColumnStriping($table);
+    }
+    initClassesTable($('#classesTable'), classesHumanRows,
+      ['code', 'name', 'prototypic', 'non_sensory_share', 'sensory_function']);
+    initClassesTable($('#nonHumanClassesTable'), classesNonHumanRows,
+      ['code', 'name', 'families', 'prototypic', 'species', 'sensory_function', 'reference']);
 
     // Sense table - static, no sorting, curated row order
     $('#senseTable').DataTable({
@@ -416,6 +466,13 @@
         { data: 'classes' },
         { data: 'families' }
       ],
+      // A "span" row (Non-sensory) has one text for both "Mediated by" columns: one cell across both.
+      createdRow: function (row, data) {
+        if (!data.span) return;
+        var $cells = $(row).children('td');
+        $cells.eq(1).attr('colspan', 2);
+        $cells.eq(2).hide();
+      },
       paging: false,
       searching: false,
       ordering: false,

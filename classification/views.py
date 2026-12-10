@@ -9,7 +9,7 @@ from django.views.generic import TemplateView
 
 from classification import classification_db
 from classification.models import ClusterCoord, ReceptorSimilarity, StructureSimilarity, TreeNetwork
-from common.class_colors import GPCR_CLASS_CODE_BY_SLUG, GPCR_CLASS_COLORS
+from common.class_colors import GPCR_CLASS_CODE_BY_SLUG, GPCR_CLASS_COLORS, class_code_sort_key
 from common.models import WebLink
 from mapper.views import DataMapperHome
 from protein.models import Gene, Protein, ProteinFamily, ProteinState
@@ -1028,27 +1028,78 @@ class GPCRSuperfamilyVisualizationDetail(ClassificationVisualizationMixin, Templ
 class Classification(ClassificationVisualizationMixin, TemplateView):
     template_name = "classification/Classification.html"
 
-    # Static, curated tables (they include non-human classes, so they can't be derived from the
-    # human-only classification rows). Rows are in display order; repeated values in consecutive
-    # rows are merged into one cell by the template (mergeConsecutiveCells).
-    CLASSES_TABLE_DATA = [
-        {"code": "A", "name": "Rhodopsin", "species": "Yes", "non_sensory_share": "Majority", "sensory_function": "Sight & light-sensing (opsin receptors)"},
-        {"code": "B1", "name": "Secretin", "species": "Yes", "non_sensory_share": "All", "sensory_function": "-"},
-        {"code": "B2", "name": "Adhesion", "species": "Yes", "non_sensory_share": "Majority", "sensory_function": "Hearing and vision development (ADGRV1), Touch (mechanosensation)"},
-        {"code": "C", "name": "Glutamate", "species": "Yes", "non_sensory_share": "Majority", "sensory_function": "Sweet/umami taste (Taste 1 receptors)"},
-        {"code": "D1", "name": "Fungal pheromone 1", "species": "Fungi", "non_sensory_share": "-", "sensory_function": "Pheromone-sensing"},
-        {"code": "D2", "name": "Fungal pheromone 2", "species": "Fungi", "non_sensory_share": "-", "sensory_function": "Pheromone-sensing"},
-        {"code": "E", "name": "Slime mold cAMP", "species": "Slime molds, amoebas", "non_sensory_share": "-", "sensory_function": "Pheromone-sensing (cAMP, in chemotaxis)"},
-        {"code": "F", "name": "Frizzled", "species": "Yes", "non_sensory_share": "All", "sensory_function": "-"},
-        {"code": "G", "name": "GCR1-like", "species": "Yes", "non_sensory_share": "Unknown", "sensory_function": "Unknown"},
-        {"code": "L", "name": "Levodopa", "species": "Yes", "non_sensory_share": "Unknown", "sensory_function": "Unknown"},
-        {"code": "O1", "name": "Olfactory/pleiotropic 1", "species": "Yes", "non_sensory_share": "Minority", "sensory_function": "Olfaction"},
-        {"code": "O2", "name": "Olfactory/pleiotropic 2", "species": "Yes", "non_sensory_share": "Minority", "sensory_function": "Olfaction"},
-        {"code": "T2", "name": "Taste 2/pleiotropic", "species": "Yes", "non_sensory_share": "Minority", "sensory_function": "Bitter taste"},
-        {"code": "V1", "name": "Vomeronasal 1", "species": "Yes (five V1 receptors, but no vomeronasal organ in humans)", "non_sensory_share": "TBD", "sensory_function": "Pheromone-sensing"},
-        {"code": "V2", "name": "Vomeronasal 2", "species": "Amphibia, reptiles & non-primate mammals", "non_sensory_share": "-", "sensory_function": "Pheromone-sensing"},
-        {"code": "U", "name": "Unclassified", "species": "Yes", "non_sensory_share": "Unknown", "sensory_function": "Unknown"},
+    # The GPCR classes tab: two static, curated tables behind its Human / Non-human pills (the manuscript's tables,
+    # user 2026-12-09; their footnote markers on O1, O2, V1, D3-10 and N1-4 are left out). They include non-human
+    # classes, so they can't be derived from the human-only classification rows. Rows are in display order. An
+    # empty cell ("") continues the cell above it: the template merges them into one cell (mergeEmptyCells), as in
+    # the manuscript. Cells may hold HTML (<br>).
+    HUMAN_CLASSES_TABLE_DATA = [
+        {"code": "A", "name": "Rhodopsin", "prototypic": "β-adrenoceptor, rhodopsin",
+         "non_sensory_share": "Majority", "sensory_function": "Vision & light-sensing (Opsin receptors)"},
+        {"code": "B1", "name": "Secretin", "prototypic": "GLP-1R, Secretin",
+         "non_sensory_share": "All", "sensory_function": "-"},
+        {"code": "B2", "name": "Adhesion", "prototypic": "ADGRG1, ADGRL1–3, ADGRE5",
+         "non_sensory_share": "Majority",
+         "sensory_function": "Hearing and vision development (ADGRV1), Touch (mechanosensation)"},
+        {"code": "C", "name": "Glutamate", "prototypic": "mGlu1-8",
+         "non_sensory_share": "",
+         "sensory_function": "Sweet/umami taste (Taste 1 receptors), "
+                             "Chemosensing (Vomeronasal 2 receptors, lost in human)"},
+        {"code": "F", "name": "Frizzled", "prototypic": "SMO, FZD1-10",
+         "non_sensory_share": "All", "sensory_function": "-"},
+        {"code": "G", "name": "GCR1-like", "prototypic": "GPR157",
+         "non_sensory_share": "TBD", "sensory_function": "TBD"},
+        {"code": "L", "name": "Levodopa", "prototypic": "GPR143",
+         "non_sensory_share": "All", "sensory_function": "-"},
+        {"code": "O1", "name": "Olfactory/pleiotropic 1", "prototypic": "OR1A1, OR1D2, OR1G1",
+         "non_sensory_share": "Minority", "sensory_function": "Olfaction"},
+        {"code": "O2", "name": "Olfactory/pleiotropic 2", "prototypic": "OR2AT4",
+         "non_sensory_share": "", "sensory_function": ""},
+        {"code": "T2", "name": "Taste 2/pleiotropic", "prototypic": "TAS2R38",
+         "non_sensory_share": "Minority", "sensory_function": "Bitter taste"},
+        {"code": "V1", "name": "Vomeronasal 1", "prototypic": "VN1R1-5",
+         "non_sensory_share": "TBD", "sensory_function": "Chemosensing (of pheromones and non-volatile chemicals)"},
     ]
+    NON_HUMAN_CLASSES_TABLE_DATA = [
+        {"code": "D1", "name": "Fungal pheromone 1", "families": "-", "prototypic": "STE2",
+         "species": "Fungi, yeast", "sensory_function": "Pheromone-sensing",
+         "reference": "N/A (D3-10 based on preliminary analysis)"},
+        {"code": "D2", "name": "Fungal pheromone 2", "families": "-", "prototypic": "STE3",
+         "species": "", "sensory_function": "", "reference": ""},
+        {"code": "D3-10", "name": "Fungal pheromone 3-10", "families": "-", "prototypic": "TBD",
+         "species": "", "sensory_function": "", "reference": ""},
+        {"code": "E", "name": "Slime mold cAMP", "families": "cAR", "prototypic": "cAR1-4",
+         "species": "Slime molds, amoebas", "sensory_function": "Chemosensing (in chemotaxis)", "reference": "N/A"},
+        {"code": "N1", "name": "Nematode chemoreceptors – Solo", "families": "srw, srz, srbc, srsx, srr",
+         "prototypic": "SRBC-64, SRBC-66", "species": "Nematodes",
+         "sensory_function": "Chemosensing (food, hosts, toxins, crowding signals, and mates)",
+         "reference": "(Robertson and Thomas, 2006)"},
+        {"code": "N2", "name": "Nematode chemoreceptors – Sra", "families": "sre, sra, srab, srb",
+         "prototypic": "sra-6, sra-11, sra-13", "species": "", "sensory_function": "", "reference": ""},
+        {"code": "N3", "name": "Nematode chemoreceptors – Srg", "families": "srx, srt, srg, sru, srv, srxa",
+         "prototypic": "SRG-36, SRG-37", "species": "", "sensory_function": "", "reference": ""},
+        {"code": "N4", "name": "Nematode chemoreceptors – Str", "families": "srh, str, sri, srd, srj, srm, srn",
+         "prototypic": "ODR-10", "species": "", "sensory_function": "", "reference": ""},
+        {"code": "O3", "name": "Olfactory – III / C", "families": "OR30-39", "prototypic": "-",
+         "species": "Vertebrates (defined in fish)", "sensory_function": "Olfaction",
+         "reference": "Classes: (Alioto and Ngai, 2005),<br>Receptor families: (Olender et al., 2020)"},
+        {"code": "O4", "name": "Olfactory – IV / D", "families": "OR 40-49", "prototypic": "-",
+         "species": "", "sensory_function": "", "reference": ""},
+        {"code": "O5", "name": "Olfactory – V / E", "families": "OR 60-69", "prototypic": "-",
+         "species": "", "sensory_function": "", "reference": ""},
+        {"code": "O6", "name": "Olfactory – VI / F", "families": "OR 70-79", "prototypic": "-",
+         "species": "", "sensory_function": "", "reference": ""},
+        {"code": "O7", "name": "Olfactory – VII / G", "families": "OR 80-89", "prototypic": "-",
+         "species": "", "sensory_function": "", "reference": ""},
+        {"code": "O8", "name": "Olfactory – VIII / H", "families": "OR90-100", "prototypic": "-",
+         "species": "", "sensory_function": "", "reference": ""},
+    ]
+
+    # === GRAPHICAL ABSTRACT (temporary; remove with static/home/js/classification/graphical_abstract.js) ===
+    # The figure draws one class pill per row of #classesRowsJson ({code, name}, in class order). It was made with
+    # the human classes plus these non-human ones; it draws N1–4 and O3–8 itself (its ABSTRACT_EXTRA_CLASSES) and
+    # has no D3-10.
+    ABSTRACT_NON_HUMAN_CLASS_KEYS = ("D1", "D2", "E")
 
     # Modality (the DB chemotype) -> the classes it occurs in: built from the database
     # classification (see _modality_table_rows), which covers human receptors only. The non-human classes are
@@ -1061,12 +1112,31 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
         "Small mol – Other": ["E", "(V2)"],
     }
 
+    # Sense -> what mediates it (curated, user 2026-12-09), the one source of the Sense tab's table
+    # (_sense_table_rows) and tree (Classification_tree._sense_tree_plot). "classes": whole classes that
+    # mediate the sense (the tree's ring-2 pills); "families": receptor families that do, each with its
+    # text in the table, its name in the tree (the DB family name, as in the Receptor families table) and
+    # its class code (the leaf's dot). "span": the table shows this text in one cell across both "Mediated
+    # by" columns instead of the lists; the tree still draws the row's classes. "in_table": False: a row the
+    # trees draw but the table leaves out.
     SENSE_TABLE_DATA = [
-        {"sense": "Olfaction", "classes": "O1, O2", "families": "-"},
-        {"sense": "Pheromone-sensing", "classes": "D1, D2, E, V1, V2", "families": "-"},
-        {"sense": "Taste", "classes": "T2", "families": "Taste 1 receptors"},
-        {"sense": "Sight", "classes": "-", "families": "Opsin (sight) receptors"},
-        {"sense": "Non-sensory", "classes": "A, B1, B2, C, F", "families": "-"},
+        # V2 is a Class C receptor family for now: an analysis in the coming weeks decides whether it becomes its
+        # own class "V2" (user, 2026-12-09). If it does, change its "class" here. Its tree name is spelled out
+        # like the other families' (user, 2026-12-10; it was "V2").
+        {"sense": "Chemosensing", "classes": ["E", "N", "V1"],
+         "families": [{"table": "V2", "tree": "Vomeronasal 2 receptors", "class": "C"}]},
+        {"sense": "Olfaction", "classes": ["O1", "O2"], "families": []},
+        {"sense": "Pheromone-sensing", "classes": ["D1", "D2"], "families": []},
+        {"sense": "Taste", "classes": ["T2"],
+         "families": [{"table": "Taste 1 receptor family in Class C", "tree": "Taste 1 receptors", "class": "C"}]},
+        {"sense": "Sight", "classes": [],
+         "families": [{"table": "Opsin (sight) receptor family in Class A", "tree": "Opsin (sight) receptors",
+                       "class": "A"}]},
+        {"sense": "Non-sensory", "span": "All other classes and receptor families",
+         "classes": ["A", "B1", "B2", "C", "F", "L"], "families": []},
+        # Class G (GPR157) under its own "Unknown" sense in the trees, not under Non-sensory (user, 2026-12-10).
+        # Trees only, as asked: the table has no Unknown row.
+        {"sense": "Unknown", "classes": ["G"], "families": [], "in_table": False},
     ]
 
 
@@ -1081,7 +1151,11 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
         rows = [row for row in rows if row["class_symbol"] and row["class_symbol"] not in self.HIDDEN_CLASS_KEYS]
 
         class_order = list(self.CLASS_VISUALIZATION_CONFIG.keys())
-        classes_table = self._classes_table_rows()
+        human_classes = self._human_classes_table_rows()
+        non_human_classes = self.NON_HUMAN_CLASSES_TABLE_DATA
+        # Every class code of the two Classes tables, in class order (alphabetical): orders the Modality table's
+        # "Found in classes" and the Modality tree's class dots.
+        table_class_order = sorted((row["code"] for row in human_classes + non_human_classes), key=class_code_sort_key)
 
         # ---------- Receptor families: one row per (class, family, modality, sense) ----------
         # Modality = the DB chemotype. A family with two tags (chemotype order 1 and 2) gets one row
@@ -1109,35 +1183,65 @@ class Classification(ClassificationVisualizationMixin, TemplateView):
             )
         ]
 
-        modality_rows = self._modality_table_rows(rows, classes_table)
+        modality_rows = self._modality_table_rows(rows, table_class_order)
 
         # Serialize to JSON strings for template (using |safe filter)
-        ctx["classes_rows"] = json.dumps(classes_table)
+        ctx["classes_human_rows"] = json.dumps(human_classes)
+        ctx["classes_non_human_rows"] = json.dumps(non_human_classes)
+        # === GRAPHICAL ABSTRACT (temporary; see ABSTRACT_NON_HUMAN_CLASS_KEYS) ===
+        ctx["abstract_classes_rows"] = json.dumps(sorted(
+            [{"code": row["code"], "name": row["name"]} for row in human_classes]
+            + [{"code": row["code"], "name": row["name"]} for row in non_human_classes
+               if row["code"] in self.ABSTRACT_NON_HUMAN_CLASS_KEYS],
+            key=lambda row: class_code_sort_key(row["code"]),
+        ))
+        # The side-by-side figure's sense tree (sense -> classes / receptor families, as the Sense table).
+        ctx["abstract_sense_rows"] = json.dumps(self.SENSE_TABLE_DATA)
+        # === /GRAPHICAL ABSTRACT ===
         ctx["ligand_type_rows"] = json.dumps(modality_rows)
-        ctx["sense_rows"] = json.dumps(self.SENSE_TABLE_DATA)
+        ctx["sense_rows"] = json.dumps(self._sense_table_rows())
         ctx["rf_rows"] = json.dumps(rf_rows)
         ctx.update(Classification_tree().build_levels_terms_tree_context(
             chemotype_classes={row["ligand_type"]: row["classes"] for row in modality_rows},
-            class_order=[row["code"] for row in classes_table],
+            class_order=table_class_order,
+            senses=self.SENSE_TABLE_DATA,
         ))
 
         return ctx
 
-    def _classes_table_rows(self):
-        """CLASSES_TABLE_DATA without the hidden classes."""
-        return [row for row in self.CLASSES_TABLE_DATA if row["code"] not in self.HIDDEN_CLASS_KEYS]
+    def _human_classes_table_rows(self):
+        """HUMAN_CLASSES_TABLE_DATA without the hidden classes (none of its rows is hidden today; dropping a row
+        that starts a merged cell would merge the rows after it into the row above)."""
+        return [row for row in self.HUMAN_CLASSES_TABLE_DATA if row["code"] not in self.HIDDEN_CLASS_KEYS]
 
-    def _modality_table_rows(self, rows, classes_table):
+    def _sense_table_rows(self):
+        """Rows of the Sense table, from SENSE_TABLE_DATA: {sense, classes: "E, N, V1" or "-", families}. A "span"
+        row carries its text in `classes` and span=True; the template merges it across both columns. Entries with
+        in_table False (trees only) are left out."""
+        rows = []
+        for entry in self.SENSE_TABLE_DATA:
+            if entry.get("in_table") is False:
+                continue
+            if entry.get("span"):
+                rows.append({"sense": entry["sense"], "classes": entry["span"], "families": "", "span": True})
+                continue
+            rows.append({
+                "sense": entry["sense"],
+                "classes": ", ".join(entry["classes"]) or "-",
+                "families": ", ".join(family["table"] for family in entry["families"]) or "-",
+            })
+        return rows
+
+    def _modality_table_rows(self, rows, class_order):
         """Rows of the Modality table: {ligand_type: modality (the DB chemotype), classes: "A, B1, D1, ...",
         ligand_group: the DB's high-level group}. A class counts when any of its receptors has the modality, at any
-        order (the user's choice); the non-human classes come from NON_HUMAN_MODALITY_CLASSES. Ordered by
-        _modality_sort_key (alphabetical, Unknown last), like the trees.
+        order (the user's choice); the non-human classes come from NON_HUMAN_MODALITY_CLASSES. The classes are
+        listed in `class_order` (class codes; one not in it goes last). Ordered by _modality_sort_key
+        (alphabetical, Unknown last), like the trees.
 
         ligand_group is not shown on the page: only the temporary graphical abstract (graphical_abstract.js, abstract
         tree 3) reads it, to order its modalities by group. In this row order its groups still come out as
         Polypeptide, Polysaccharide, Small molecule, Unknown, so that figure is unchanged."""
-        class_order = [row["code"] for row in classes_table]
-
         def class_sort_key(token):
             key = token.strip("()")
             return (class_order.index(key) if key in class_order else len(class_order), token)
@@ -1350,9 +1454,9 @@ class Classification_tree(ClassificationVisualizationMixin):
         tokens = (token.strip().strip("()").strip() for token in str(text or "").split(","))
         return [token for token in tokens if token]
 
-    def build_levels_terms_tree_context(self, chemotype_classes=None, class_order=None):
+    def build_levels_terms_tree_context(self, chemotype_classes=None, class_order=None, senses=None):
         """
-        Context for the Levels & terms page's trees (one LevelsTerms tree set, three plots that
+        Context for the Levels & terms page's trees (one LevelsTerms tree set, up to four plots that
         share the page's single tree pane, which the page moves between its tabs). Modality = the
         DB chemotype, the only modality level the pages show:
         - "Chemotypes": the modalities as leaves, with stacked class dots after each label
@@ -1363,6 +1467,8 @@ class Classification_tree(ClassificationVisualizationMixin):
         - "Families": Modality -> Receptor family (leaves), each leaf carrying its class for a
           class-colored dot.
         - "ClassFamilies" (Receptor families tab): Class -> Receptor family (leaves), class-colored.
+        - "Senses" and "Senses2" (Sense tab, only when `senses` is given -- Classification.SENSE_TABLE_DATA): ladder
+          trees, see _sense_tree_plot.
 
         A family is placed under every modality that at least one of its receptors has as its
         primary tag, so mixed families (e.g. adhesion ADGRG: orphan/protein/steroid members)
@@ -1510,13 +1616,80 @@ class Classification_tree(ClassificationVisualizationMixin):
                 },
             },
         }
+        if senses:
+            tree_sets["LevelsTerms"]["options"].append({"key": "Senses", "label": "Sense"})
+            tree_sets["LevelsTerms"]["plots"]["Senses"] = self._sense_tree_plot(senses)
+            tree_sets["LevelsTerms"]["options"].append({"key": "Senses2", "label": "Sense - version 2"})
+            tree_sets["LevelsTerms"]["plots"]["Senses2"] = self._sense_tree_plot(senses, classes_as_leaves=True)
         ctx = {
             "tree_sets": json.dumps(tree_sets),
             "tree_leaf_label_lookup": "{}",
         }
-        # Not locked: the page's Tree pills (two tabs) switch between the three plots.
+        # Not locked: the page's Tree pills (three tabs) switch between the plots.
         ctx.update(self.build_selection_context(tree_sets, "LevelsTerms", "Chemotypes"))
         return ctx
+
+    def _sense_tree_plot(self, senses, classes_as_leaves=False):
+        """The Sense tab's trees. `senses`: Classification.SENSE_TABLE_DATA, its trees-only rows (Unknown -> G)
+        included. Both are ladder trees since 2026-12-10 (meta layout "ladder", tree.js custom_draw_ladder; user:
+        like the graphical abstract's), with a "Sense" root pill, Non-sensory first, then the table's order.
+
+        Default ("Senses", user 2026-12-09): Sense -> each sense -> the classes that mediate it ("Class E", ...; the
+        "Class" prefix since 2026-12-10), as class-colored pills in the third column -> the receptor families that
+        mediate it, in the fourth column, each with a dot in its class's color. A family reaches the fourth column
+        through a name-less node flagged `hidden` (no pill: its link runs straight across the class column), so the
+        class column holds only the "mediated by class" entries.
+
+        classes_as_leaves ("Senses2", version 2, user 2026-12-09): Sense -> each sense -> its classes ("Class E",
+        ...) and receptor families, all in the last column.
+
+        Only the family pills get a class-colored dot: the class pills are flagged leafDot: False, as their label
+        names the class. Nodes carry `classKey`, which colorMode "classKey" colors them by; the senses stay
+        neutral."""
+        senses = sorted(senses, key=lambda entry: entry["sense"] != "Non-sensory")  # stable: rest keep order
+        sense_nodes = []
+        legend_keys = []
+        for entry in senses:
+            children = []
+            for code in entry["classes"]:
+                if code in self.HIDDEN_CLASS_KEYS:
+                    continue
+                leaf = classification_db.d3_leaf("Class " + code)
+                leaf["classKey"] = code
+                leaf["leafDot"] = False  # its label names the class already
+                children.append(leaf)
+            for family in entry["families"]:
+                leaf = classification_db.d3_leaf(family["tree"])
+                leaf["classKey"] = family["class"]
+                if classes_as_leaves:
+                    children.append(leaf)
+                else:
+                    waypoint = classification_db.d3_node("", [leaf])
+                    waypoint["hidden"] = True
+                    waypoint["classKey"] = family["class"]  # the branch takes the family's class color from the sense on
+                    children.append(waypoint)
+                if family["class"] not in legend_keys:
+                    legend_keys.append(family["class"])
+            if children:
+                sense_nodes.append(classification_db.d3_node(entry["sense"], children))
+            else:
+                sense_nodes.append(classification_db.d3_leaf(entry["sense"]))
+        return {
+            "tree": classification_db.d3_root(sense_nodes),
+            "tree_options": dict(self.BASE_TREE_OPTIONS, colorMode="classKey"),
+            "meta": {
+                "title": "Sense - version 2" if classes_as_leaves else "Sense",
+                "layout": "ladder",
+                "rootLabel": "Sense",
+                "liftClassLayer": False,
+                "collapseLabels": [],
+                # Dot in its class's color on each receptor-family pill, keyed under the root (classes in class
+                # order). The "Class X" pills name their own class and have no dot.
+                "leafDots": "class",
+                "legendClassKeys": sorted(legend_keys, key=class_code_sort_key),
+                "leafDotLegend": {"title": "Class"},
+            },
+        }
 
     @staticmethod
     def build_selection_context(tree_sets, requested_type="Class", requested_selection="",

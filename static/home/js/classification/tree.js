@@ -30,8 +30,9 @@ function custom_update_tree_data(root, opts) {
         // Default stroke color if none supplied by backend
         if (!node.color) node.color = "#333";
 
-        // If this is the class node (child of root), shorten the label
-        if (parent && parent.name === "" && node.name) {
+        // If this is the class node (child of root), shorten the label. A `hidden` pass-through node
+        // (the Sense tree's) is name-less too, but its child is a family leaf, not a class node.
+        if (parent && parent.name === "" && !parent.hidden && node.name) {
             node.name = node.name.split(" (")[0];
             // For plots where depth-1 nodes are class symbols (A, B1, ...), show "Class X"
             // to match the desired display naming.
@@ -168,7 +169,11 @@ function custom_draw_tree(data, options, stacked_meta, centerLabel) {
     var thickness = options.depth + 1;
     // With leaf pills on, move the label out by the pill's padding too, so the pill clears the dot.
     var leafPillPadX = options.leafPills ? ((options.leafBoxPadX !== undefined) ? options.leafBoxPadX : 4) : 0;
-    var leafLabelOffset = options.leafDots ? (LEAF_DOT_X + LEAF_DOT_R + 4 + leafPillPadX) : 10;
+    // A leaf's label starts past its dot. A leaf without one (no leafDots, or a leaf flagged leafDot: false)
+    // keeps the plain offset.
+    function leafLabelOffset(d) {
+        return (options.leafDots && d.dotColor) ? (LEAF_DOT_X + LEAF_DOT_R + 4 + leafPillPadX) : 10;
+    }
 
     // Scale factor to push intermediate branches closer to outer edge
     // Higher values push branches further out (closer to leaves)
@@ -309,7 +314,11 @@ function custom_draw_tree(data, options, stacked_meta, centerLabel) {
         .each(function (d) { d.target.linkNode = this; })
         .attr("d", diagonal)
         .style("stroke", function (d) { return d.target.color; })
-        .style("stroke-width", function (d) { if (d.target.depth > 0) { return thickness - d.target.depth; } else { return 0; } })
+        .style("stroke-width", function (d) {
+            if (d.target.depth <= 0) { return 0; }
+            // A branch through a `hidden` node keeps one width past it (it reads as one branch).
+            return thickness - (d.source.hidden ? d.source.depth : d.target.depth);
+        })
         .style("fill-opacity", 0)
         .style("opacity", 1);
 
@@ -317,7 +326,7 @@ function custom_draw_tree(data, options, stacked_meta, centerLabel) {
         .data(nodes)
         .enter().append("g")
         .attr("class", "node")
-        .attr("transform", function (d) { if (d.name === '') { return "rotate(" + (d.x) + ")translate(" + d.y + ")"; } else { return "rotate(" + (d.x - 90) + ")translate(" + d.y + ")"; } })
+        .attr("transform", function (d) { if (d.name === '' && !d.hidden) { return "rotate(" + (d.x) + ")translate(" + d.y + ")"; } else { return "rotate(" + (d.x - 90) + ")translate(" + d.y + ")"; } })
 
     node.filter(function (d) { return (d.depth === options.depth) })
         .attr("id", function (d) { if (d.name === '') { return "innerNode" } else { return 'X' + String(d._leafKey || d.name).toUpperCase() } });
@@ -334,7 +343,7 @@ function custom_draw_tree(data, options, stacked_meta, centerLabel) {
         })
         .attr("transform", function (d) {
             // Label offsets (leaf labels move outward past the optional leaf dot)
-            var labelOffset = d.depth === options.depth ? leafLabelOffset : 6;
+            var labelOffset = d.depth === options.depth ? leafLabelOffset(d) : 6;
             if (d.depth === options.depth) {
                 return d.x < 181 ? `translate(${labelOffset})` : `rotate(180)translate(-${labelOffset})`;
             } else {
@@ -356,7 +365,9 @@ function custom_draw_tree(data, options, stacked_meta, centerLabel) {
             }
         })
         .text(function (d) {
-            if (d.depth === options.depth) {
+            if (d.hidden) {
+                return "";  // a pass-through point (the Sense tree's): the branch runs on, unlabelled
+            } else if (d.depth === options.depth) {
                 return TREE_UI.leafLabelType === "UniProt" ? d.name.toUpperCase() : d.name;
             } else if (options.label_free.includes(d.depth)) {
                 return "";
@@ -407,6 +418,7 @@ function custom_draw_tree(data, options, stacked_meta, centerLabel) {
 
     node.filter(function (d) { return (d.depth !== options.depth && d.depth > 0); })
         .each(function (d) {
+            if (d.hidden) return;  // no label, so no box
             const g = d3.select(this);
             const t = g.select("text");
             if (t.empty()) return;
@@ -1429,7 +1441,8 @@ var MANUAL_RADIUS_SCALE = {
     // Modality (the DB chemotype; tree type key "Chemotype"):
     "Chemotype:Unknown": 0.8,  // was "Chemotype:Orphan" (modality renamed 2026-12-08)
 
-    // Levels & terms page: Modality, Modality -> Receptor family, and Class -> Receptor family
+    // Levels & terms page: Modality, Modality -> Receptor family, Class -> Receptor family. (Its Sense
+    // trees are ladder trees since 2026-12-10, which have no radius: see custom_draw_ladder.)
     "LevelsTerms:Chemotypes": 0.5,
     "LevelsTerms:Families": 1.0,
     "LevelsTerms:ClassFamilies": 1.0,
@@ -1723,6 +1736,18 @@ function applyTreeColors(root, stacked_meta, options) {
             n.color = c;
             if (n.children) n.children.forEach(walk);
         })(root);
+        return root;
+    }
+    if (mode === "classKey") {
+        // Plots whose depth-1 nodes aren't classes (the Levels & terms Sense tree): a node carrying a
+        // class code (classKey) takes that class's color, every other node its parent's, and the
+        // root's children a neutral grey.
+        const neutral = (options && options.neutralColor) ? String(options.neutralColor) : "#555";
+        (function walk(n, inherited) {
+            if (!n) return;
+            n.color = n.classKey ? (CLASS_COLORS[n.classKey] || neutral) : inherited;
+            if (n.children) n.children.forEach(function (child) { walk(child, n.color); });
+        })(root, neutral);
         return root;
     }
     if (mode === "fixed") {
@@ -2051,6 +2076,217 @@ function renderLeafDotLegend(svgId, entries, options, style) {
     svg.attr("viewBox", "0 0 " + baseW + " " + newH);
 }
 
+// ---------- Ladder layout (meta.layout "ladder") ----------
+// The Levels & terms Sense trees since 2026-12-10 (user: "ladder trees", like the graphical abstract's):
+// one column of pills per depth, left to right, every pill in a column as wide as the column's widest;
+// the leaves LADDER.rowPitch apart in tree order, LADDER.groupGap rows more between two depth-1
+// subtrees, every other node centred on its first and last child; links as horizontal cubic curves from
+// pill edge to pill edge, each in its child's colour. The root's pill reads meta.rootLabel (without one,
+// no root pill and no links from the root). A `hidden` node has no pill: the link into it ends at its
+// column's left edge, and the one out of it runs on straight to its child, on the child's row. A leaf
+// with a dotColor (meta.leafDots) has its class dot in its pill, before the label; meta.legendClassKeys
+// get a dot + code legend (title meta.leafDotLegend.title) in the bottom-left corner, under the root.
+// The Leaf color toggle (options.leafPills) off draws every pill and link in LADDER.ink.
+const LADDER = {
+    fontSize: 13,      // px, labels
+    rootFontSize: 16,  // px, the root's label (bold)
+    padX: 8,           // px, pill padding around the label
+    padY: 3,
+    rx: 10,            // px, pill corner radius
+    stroke: 1.5,       // px, pill outlines
+    rootStroke: 2,
+    linkWidth: 2,
+    rowPitch: 28,      // px between two leaves' rows
+    groupGap: 0.6,     // rows, extra between two depth-1 subtrees
+    columnGap: 55,     // px from one column's pills to the next one's
+    margin: 20,
+    dotGap: 5,         // px from a dot to its label
+    ink: "#000",
+};
+
+function custom_draw_ladder(data, options, meta) {
+    d3.select('#' + options.anchor + "_svg").remove();
+    const L = LADDER;
+    const fontFamily = options.fontFamily || "'Palatino Linotype', Georgia, 'Times New Roman', serif";
+    const colored = options.leafPills !== false;
+    const rootLabel = (meta && meta.rootLabel) || "";
+
+    // Every node with its depth and parent, and the leaves in tree order.
+    const nodes = [];
+    const leaves = [];
+    (function walk(n, depth, parent) {
+        n._depth = depth;
+        n._parent = parent;
+        nodes.push(n);
+        const children = n.children || [];
+        if (!children.length) leaves.push(n);
+        children.forEach(function (child) { walk(child, depth + 1, n); });
+    })(data, 0, null);
+    const maxDepth = nodes.reduce(function (max, n) { return Math.max(max, n._depth); }, 0);
+    function pillLess(n) {
+        return !!n.hidden || (n._depth === 0 && !rootLabel);
+    }
+    function colorOf(n) {
+        return colored ? (n.color || L.ink) : L.ink;
+    }
+
+    const svg = d3.select('#' + options.anchor).append("svg")
+        .attr("id", options.anchor + "_svg")
+        .attr("xmlns", "http://www.w3.org/2000/svg");
+    const gLinks = svg.append("g").attr("class", "ladder-links");
+    const gNodes = svg.append("g").attr("class", "ladder-nodes");
+
+    // 1) Labels (unplaced), measured; each column as wide as its widest pill.
+    const columnWidth = [];
+    let pillH = 0;
+    nodes.forEach(function (n) {
+        if (pillLess(n)) return;
+        const isRoot = n._depth === 0;
+        const g = gNodes.append("g").attr("class", "node");
+        const text = g.append("text")
+            .attr("text-anchor", "middle")
+            .attr("dy", "0.35em")
+            .style("font-family", fontFamily)
+            .style("font-size", (isRoot ? L.rootFontSize : L.fontSize) + "px")
+            .style("font-weight", isRoot ? "bold" : "normal")
+            .style("fill", "#111")
+            .text(isRoot ? rootLabel : n.name);
+        const bb = text.node().getBBox();
+        const isLeaf = !(n.children && n.children.length);
+        n._g = g;
+        n._text = text;
+        n._bb = bb;
+        n._dot = (options.leafDots && isLeaf && n.dotColor) ? 2 * LEAF_DOT_R + L.dotGap : 0;
+        n._h = bb.height + 2 * L.padY;
+        columnWidth[n._depth] = Math.max(columnWidth[n._depth] || 0, bb.width + n._dot + 2 * L.padX);
+        pillH = Math.max(pillH, n._h);
+    });
+
+    // 2) Columns, left to right (a column without pills takes no room).
+    const columnLeft = [];
+    let x = L.margin;
+    for (let d = 0; d <= maxDepth; d++) {
+        columnLeft[d] = x;
+        if (columnWidth[d]) x += columnWidth[d] + L.columnGap;
+    }
+    const width = Math.ceil(columnLeft[maxDepth] + (columnWidth[maxDepth] || 0) + L.margin);
+
+    // 3) Rows: the leaves in order, groupGap more where a new depth-1 subtree starts; every other node
+    // midway between its first and last child.
+    let pos = 0;
+    let lastBranch = null;
+    leaves.forEach(function (n) {
+        let branch = n;
+        while (branch._parent && branch._parent._parent) branch = branch._parent;
+        if (lastBranch && branch !== lastBranch) pos += L.groupGap;
+        lastBranch = branch;
+        n._row = pos;
+        pos += 1;
+    });
+    function rowOf(n) {
+        if (n._row === undefined) {
+            const c = n.children;
+            n._row = (rowOf(c[0]) + rowOf(c[c.length - 1])) / 2;
+        }
+        return n._row;
+    }
+    nodes.forEach(rowOf);
+    const top = L.margin + pillH / 2;
+    nodes.forEach(function (n) { n._y = top + n._row * L.rowPitch; });
+    const bottom = top + (leaves.length ? leaves[leaves.length - 1]._row : 0) * L.rowPitch + pillH / 2;
+
+    // 4) Pills, each centred on its column (a pill-less node: both edges at its column's left edge).
+    nodes.forEach(function (n) {
+        const left = columnLeft[n._depth];
+        if (pillLess(n)) {
+            n._left = left;
+            n._right = left;
+            return;
+        }
+        const w = columnWidth[n._depth];
+        n._left = left;
+        n._right = left + w;
+        n._g.attr("transform", "translate(" + (left + w / 2) + "," + n._y + ")");
+        n._g.insert("rect", "text")
+            .attr("x", -w / 2)
+            .attr("y", n._bb.y - L.padY)
+            .attr("width", w)
+            .attr("height", n._h)
+            .attr("rx", Math.min(L.rx, n._h / 2))
+            .attr("ry", Math.min(L.rx, n._h / 2))
+            .style("fill", "#fff")
+            .style("stroke", colorOf(n))
+            .style("stroke-width", (n._depth === 0 ? L.rootStroke : L.stroke) + "px");
+        if (n._dot) {
+            // The dot and the label centred together.
+            const start = -(n._dot + n._bb.width) / 2;
+            n._g.append("circle")
+                .attr("cx", start + LEAF_DOT_R)
+                .attr("cy", n._bb.y + n._bb.height / 2)
+                .attr("r", LEAF_DOT_R)
+                .style("fill", n.dotColor)
+                .style("stroke", "#000")
+                .style("stroke-width", "0.8px");
+            n._text.attr("x", start + n._dot + n._bb.width / 2);
+        }
+    });
+
+    // 5) Links, parent's right edge to child's left edge, in the child's colour.
+    nodes.forEach(function (n) {
+        const p = n._parent;
+        if (!p || (p._depth === 0 && !rootLabel)) return;
+        const sx = p._right, sy = p._y, tx = n._left, ty = n._y;
+        const mx = (sx + tx) / 2;
+        gLinks.append("path")
+            .attr("d", "M" + sx + "," + sy + "C" + mx + "," + sy + " " + mx + "," + ty + " " + tx + "," + ty)
+            .style("fill", "none")
+            .style("stroke", colorOf(n))
+            .style("stroke-width", L.linkWidth + "px");
+    });
+
+    // 6) The class-dot legend, bottom left (under the root), its bottom on the last row's pill bottom.
+    const legendKeys = (meta && meta.legendClassKeys) || [];
+    if (options.leafDots && legendKeys.length) {
+        const g = svg.append("g").attr("class", "leaf-dot-legend");
+        const rowH = 0.8 * L.rowPitch;
+        let y = 0;
+        const label = function (textX, text, bold) {
+            g.append("text")
+                .attr("x", textX)
+                .attr("y", y)
+                .attr("dy", "0.35em")
+                .style("font-family", fontFamily)
+                .style("font-size", L.fontSize + "px")
+                .style("font-weight", bold ? "bold" : "normal")
+                .style("fill", "#111")
+                .text(text);
+        };
+        const title = (meta.leafDotLegend || {}).title;
+        if (title) {
+            label(0, title, true);
+            y += rowH;
+        }
+        classLegendEntries(legendKeys, true).forEach(function (entry) {
+            g.append("circle")
+                .attr("cx", LEAF_DOT_R)
+                .attr("cy", y)
+                .attr("r", LEAF_DOT_R)
+                .style("fill", entry.color)
+                .style("stroke", "#000")
+                .style("stroke-width", "0.8px");
+            label(2 * LEAF_DOT_R + L.dotGap, entry.label, false);
+            y += rowH;
+        });
+        const bb = g.node().getBBox();
+        g.attr("transform", "translate(" + (L.margin - bb.x) + "," + (bottom - bb.y - bb.height) + ")");
+    }
+
+    const height = Math.ceil(bottom + L.margin);
+    svg.attr("width", width)
+        .attr("height", height)
+        .attr("viewBox", "0 0 " + width + " " + height);
+}
+
 // Set when a render was requested while the plot sat in a hidden tab (getBBox() is all zeros
 // there, which collapses the label pills); the shown.bs.tab handler below re-renders.
 let TREE_RENDER_PENDING = false;
@@ -2111,13 +2347,14 @@ function renderCurrent() {
     tree_data = applyTreeColors(tree_data, collapsed.stacked, tree_options);
     tree_data = applyLeafLabels(tree_data, TREE_UI.leafLabelType);
 
-    // Class-colored leaf dot (leaves carry their class short code as classKey).
+    // Class-colored leaf dot (leaves carry their class short code as classKey). A leaf flagged
+    // leafDot: false gets none (the "Class X" leaves of the Sense tree's version 2).
     if (meta.leafDots === "class") {
         tree_options.leafDots = true;
         (function walk(n) {
             if (!n) return;
             if (!n.children || !n.children.length) {
-                n.dotColor = CLASS_COLORS[n.classKey] || "#ccc";
+                if (n.leafDot !== false) n.dotColor = CLASS_COLORS[n.classKey] || "#ccc";
                 return;
             }
             n.children.forEach(walk);
@@ -2338,8 +2575,9 @@ function renderCurrent() {
 
     tree_options.plotType = type; // Pass type to drawing functions for type-specific spacing
 
-    // Route to appropriate drawing function based on layout
-    const layout = TREE_UI.layout || "Tree - Circular";
+    // Route to appropriate drawing function based on layout. A plot with meta.layout "ladder" (the
+    // Levels & terms Sense trees) is always drawn as one (custom_draw_ladder), whatever TREE_UI.layout is.
+    const layout = meta.layout === "ladder" ? "ladder" : (TREE_UI.layout || "Tree - Circular");
     const secondaryContainerId = "tree_plot_secondary";
     const scrollWrap = document.getElementById("tree_plot_scroll_wrap");
     // Class O2 only: it's too crowded as one plot, so split it into two side-by-side
@@ -2361,7 +2599,9 @@ function renderCurrent() {
         if (secondaryEl) secondaryEl.style.display = "none";
 
         tree_options.anchor = containerId;
-        if (layout === "Tree - Organic") {
+        if (layout === "ladder") {
+            custom_draw_ladder(tree_data, tree_options, meta);
+        } else if (layout === "Tree - Organic") {
             custom_draw_dendrogram_curved(tree_data, tree_options, collapsed.stacked, centerLabel);
         } else if (layout === "Tree - Straight") {
             custom_draw_dendrogram_straight(tree_data, tree_options, collapsed.stacked, centerLabel);
